@@ -1,0 +1,36 @@
+{
+	"contract": 1,
+	"id": "tomatio.team",
+	"name": "Team",
+	"version": "1.0.0",
+	"publisher": {
+		"name": "TomaTío",
+		"url": "https://tomatio.ai"
+	},
+	"source": {
+		"bundled": true
+	},
+	"entry": "index.html",
+	"files": [
+		{
+			"path": "index.html",
+			"sha256": "ca387f26bd329e9f82fe403957794886aaa02ca59bfab76affb99c08c3a33850"
+		},
+		{
+			"path": "apple-touch-icon.png",
+			"sha256": "86dde1f540bf3e340e342a64bb47a2662637ee643c62dc571d4a1b704b39d6f9",
+			"bundled_from": "assets/brand/apple-touch-icon.png"
+		}
+	],
+	"capabilities": {
+		"sandbox": [],
+		"connect_hosts": [],
+		"script_hosts": []
+	},
+	"store": {
+		"collections": {}
+	},
+	"binding": {
+		"per": "brain"
+	}
+}
