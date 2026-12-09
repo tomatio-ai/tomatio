@@ -1,0 +1,31 @@
+{
+  "name": "tomatio-hooks",
+  "version": "0.4.0",
+  "description": "TomaTío hooks: keep secrets out of the transcript and keep your TíoDay current from Codex, outside the AI.",
+  "author": {
+    "name": "TomaTío",
+    "url": "https://tomatio.ai/"
+  },
+  "homepage": "https://tomatio.ai/",
+  "repository": "https://github.com/tomatio-ai/tomatio",
+  "license": "GPL-2.0-or-later",
+  "keywords": [
+    "tomatio",
+    "tioday",
+    "hooks",
+    "secrets"
+  ],
+  "skills": "./skills/",
+  "hooks": "./hooks/codex.json",
+  "interface": {
+    "displayName": "TomaTío hooks",
+    "shortDescription": "Secrets stay out; your TíoDay stays current",
+    "longDescription": "Runs beside Codex on your own computer. It refuses shell commands known to print a secret and hides token shapes in what commands print. In the folders you choose it notes commits, pushes, pull requests and deploys on your TíoDay, and shows there when a session waits for your permission. Review its hooks once in /hooks after installing.",
+    "developerName": "TomaTío",
+    "category": "Productivity",
+    "websiteURL": "https://tomatio.ai/",
+    "defaultPrompt": [
+      "Set up the TomaTío hooks on this computer"
+    ]
+  }
+}
