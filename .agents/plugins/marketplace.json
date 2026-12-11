@@ -1,0 +1,20 @@
+{
+  "name": "tomatio",
+  "interface": {
+    "displayName": "TomaTío"
+  },
+  "plugins": [
+    {
+      "name": "tomatio-hooks",
+      "source": {
+        "source": "local",
+        "path": "./hooks"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
