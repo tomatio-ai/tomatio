@@ -119,6 +119,7 @@ Only the display name. TomaTío is the same plugin; its option prefixes and data
 == Changelog ==
 
 = Unreleased =
+* Outside apps can log the changes a person approved, rejected or reverted there in the ledger (ledger-change-log), sealed and timestamped like every entry.
 
 = 1.11.10 =
 * Sign-in names are no longer shown to visitors who are not signed in, and repeated sign-in and password-reset attempts are slowed down.
