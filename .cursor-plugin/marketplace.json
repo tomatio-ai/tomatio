@@ -1,0 +1,16 @@
+{
+  "name": "tomatio",
+  "owner": {
+    "name": "TomaTío"
+  },
+  "metadata": {
+    "description": "TomaTío plugins for Cursor."
+  },
+  "plugins": [
+    {
+      "name": "tomatio-hooks",
+      "source": "hooks",
+      "description": "TomaTío hooks: keep secrets out of the transcript and keep your TíoDay current, outside the AI."
+    }
+  ]
+}

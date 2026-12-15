@@ -1,0 +1,19 @@
+{
+  "name": "tomatio-hooks",
+  "version": "0.4.0",
+  "description": "TomaTío hooks: keep secrets out of the transcript and keep your TíoDay current from Cursor, outside the AI.",
+  "author": {
+    "name": "TomaTío"
+  },
+  "homepage": "https://tomatio.ai/",
+  "repository": "https://github.com/tomatio-ai/tomatio",
+  "license": "GPL-2.0-or-later",
+  "keywords": [
+    "tomatio",
+    "tioday",
+    "hooks",
+    "secrets"
+  ],
+  "skills": "./skills/",
+  "hooks": "./hooks/cursor.json"
+}

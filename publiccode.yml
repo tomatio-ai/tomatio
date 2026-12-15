@@ -1,0 +1,127 @@
+# Metadata for public-sector software catalogues, in the publiccode.yml
+# standard (https://yml.publiccode.tools). The EU Open Source Solutions
+# Catalogue reads this file from the root of the public repository.
+# No version or release date on purpose: nothing here needs a bump at release.
+publiccodeYmlVersion: "0"
+
+name: TomaTío
+url: "https://github.com/tomatio-ai/tomatio.git"
+landingURL: "https://tomatio.ai"
+roadmap: "https://tomatio.ai/roadmap"
+
+# The first and main sponsor of TomaTío's development.
+fundedBy:
+  - name: Phantazein S.L.
+    uri: "https://phantazein.com"
+logo: "assets/brand/tomatio-512.png"
+
+platforms:
+  - web
+
+categories:
+  - knowledge-management
+  - collaboration
+  - document-management
+  - task-management
+
+developmentStatus: stable
+softwareType: "addon"
+
+description:
+  en:
+    shortDescription: >-
+      An open-source server for your AI context, on a machine you control.
+      Every AI app connects to it.
+
+    longDescription: |
+      TomaTío keeps the context your organisation gives to AI in one place
+      that you run yourself: memory, decisions, documents and task boards.
+      Claude, ChatGPT and other AI apps connect to it over the Model Context
+      Protocol (MCP), so every app and every colleague works from the same
+      context instead of each app keeping its own.
+
+      It is a plugin for WordPress and needs WordPress core and nothing else.
+      It runs on your own server, on any WordPress hosting or on a single
+      computer. The data stays in your MySQL or MariaDB database. There
+      is no account with the project, no licence key and no paid tier:
+      every feature is in the free plugin.
+
+      People stay in charge of what agents write. Each person and each agent
+      signs in separately with OAuth, sees only the scopes they were given,
+      and every read and write is logged. What an agent drafts waits for a
+      person to approve it.
+
+      Everything can be exported in the Portable Context Protocol (PCP), an
+      open format, so the context can move to another installation or
+      another product.
+
+    documentation: "https://tomatio.ai/docs"
+
+    features:
+      - Shared memory and a reviewed knowledge base for people and AI agents
+      - Works with any AI app that supports the Model Context Protocol (MCP)
+      - Separate OAuth sign-in for each person and each agent
+      - Permission scopes for private, team and project context
+      - Audit trail of every read and write
+      - Documents written with agents, approved by a person section by section
+      - Task board for teams and agents, and a daily page for each person
+      - Full export in the Portable Context Protocol (PCP) open format
+      - Self-hosted on any WordPress hosting, a server or a single computer
+      - No telemetry beyond an anonymous monthly install count that can be turned off
+
+  es:
+    shortDescription: >-
+      Un servidor de código abierto para el contexto de IA, en una máquina
+      bajo control propio. Todas las apps de IA se conectan a él.
+
+    longDescription: |
+      TomaTío guarda en un solo sitio, que la propia organización gestiona, el
+      contexto que esta da a la IA: memoria, decisiones, documentos y tableros
+      de tareas. Claude, ChatGPT y otras apps de IA se conectan a él mediante
+      el Model Context Protocol (MCP), de modo que cada app y cada persona del
+      equipo trabajan con el mismo contexto, en lugar de que cada app guarde
+      el suyo.
+
+      Es un plugin para WordPress y solo necesita el núcleo de WordPress. Se
+      instala en un servidor propio, en cualquier alojamiento WordPress o en
+      un solo ordenador. Los datos se quedan en la base de datos MySQL o
+      MariaDB de la organización. No hace falta cuenta en el proyecto, ni
+      clave de licencia, ni existe una versión de pago: todas las funciones
+      están en el plugin gratuito.
+
+      Las personas deciden qué escriben los agentes. Cada persona y cada
+      agente inicia sesión por separado con OAuth, ve solo los ámbitos que se
+      le han concedido, y cada lectura y escritura queda registrada. Lo que
+      redacta un agente espera a que una persona lo apruebe.
+
+      Todo se puede exportar en el Portable Context Protocol (PCP), un
+      formato abierto, para llevar el contexto a otra instalación o a otro
+      producto.
+
+    documentation: "https://tomatio.ai/docs"
+
+    features:
+      - Memoria compartida y una base de conocimiento revisada, para personas y agentes de IA
+      - Funciona con cualquier app de IA compatible con el Model Context Protocol (MCP)
+      - Inicio de sesión OAuth propio para cada persona y cada agente
+      - Ámbitos de permisos para contexto privado, de equipo y de proyecto
+      - Registro de auditoría de cada lectura y escritura
+      - Documentos redactados con agentes y aprobados por una persona, sección a sección
+      - Tablero de tareas para equipos y agentes, y una página diaria para cada persona
+      - Exportación completa en el formato abierto Portable Context Protocol (PCP)
+      - Autoalojado en cualquier alojamiento WordPress, un servidor o un solo ordenador
+      - Sin telemetría, salvo un recuento mensual anónimo de instalaciones que se puede desactivar
+
+legal:
+  license: GPL-2.0-or-later
+
+maintenance:
+  type: "internal"
+  contacts:
+    - name: Dennis Kittrell
+    - name: Roger Gentry
+
+localisation:
+  localisationReady: true
+  availableLanguages:
+    - en
