@@ -1,0 +1,4096 @@
+{
+ "audit_list_input": {
+  "properties": {
+   "category": {
+    "type": "string"
+   },
+   "cursor": {
+    "description": "Opaque pagination cursor from a previous result.",
+    "maxLength": 512,
+    "type": "string"
+   },
+   "limit": {
+    "default": 50,
+    "maximum": 100,
+    "minimum": 1,
+    "type": "integer"
+   },
+   "principal": {
+    "description": "A typed principal id (SPEC §1.3): human:, agent:, org: or service:, then a local id.",
+    "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+    "type": "string"
+   },
+   "since": {
+    "description": "RFC 3339 date-time in UTC, with a Z offset.",
+    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+    "type": "string"
+   },
+   "until": {
+    "description": "RFC 3339 date-time in UTC, with a Z offset.",
+    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+    "type": "string"
+   }
+  },
+  "type": "object"
+ },
+ "audit_list_output": {
+  "properties": {
+   "entries": {
+    "items": {
+     "additionalProperties": false,
+     "allOf": [
+      {
+       "description": "A sync run of a kept connection (SPEC §6.7 item 4): one entry per run, by service:sync, with counts.",
+       "if": {
+        "properties": {
+         "action": {
+          "const": "connection.sync"
+         }
+        },
+        "required": [
+         "action"
+        ]
+       },
+       "then": {
+        "properties": {
+         "categories": {
+          "contains": {
+           "const": "memory"
+          }
+         },
+         "channel": {
+          "const": "system"
+         },
+         "principal": {
+          "const": "service:sync"
+         }
+        },
+        "required": [
+         "principal",
+         "counts"
+        ]
+       }
+      },
+      {
+       "description": "A controller's switch of a connection's data mode (SPEC §6.7 item 6).",
+       "if": {
+        "properties": {
+         "action": {
+          "const": "connection.data"
+         }
+        },
+        "required": [
+         "action"
+        ]
+       },
+       "then": {
+        "properties": {
+         "channel": {
+          "const": "management"
+         }
+        }
+       }
+      },
+      {
+       "description": "An import approved as a whole, or imported as reference pages (SPEC §8.7.3 item 2).",
+       "if": {
+        "properties": {
+         "action": {
+          "enum": [
+           "import.approve",
+           "import.reference"
+          ]
+         }
+        },
+        "required": [
+         "action"
+        ]
+       },
+       "then": {
+        "properties": {
+         "categories": {
+          "contains": {
+           "const": "review"
+          }
+         },
+         "channel": {
+          "const": "import"
+         }
+        }
+       }
+      },
+      {
+       "description": "A grant narrowed without a new consent (SPEC §3.4 item 10).",
+       "if": {
+        "properties": {
+         "action": {
+          "const": "grant.narrow"
+         }
+        },
+        "required": [
+         "action"
+        ]
+       },
+       "then": {
+        "properties": {
+         "categories": {
+          "contains": {
+           "const": "grant"
+          }
+         }
+        },
+        "required": [
+         "grant"
+        ]
+       }
+      }
+     ],
+     "description": "One access-log entry (SPEC §7.5). Entries record who touched which categories of a context, never the content: no page text, titles, paths, queries, profile values, or unkeyed hashes of any of them.",
+     "patternProperties": {
+      "^x[_-][A-Za-z0-9_-]+$": {
+       "description": "Implementation keys. The no-content rule applies to them too."
+      }
+     },
+     "properties": {
+      "action": {
+       "description": "The tool name (for example memory_search) or a management or system action (for example grant.revoke, grant.narrow, connection.sync, connection.data, import.approve, import.reference).",
+       "pattern": "^[a-z][a-z0-9_.-]{0,63}$",
+       "type": "string"
+      },
+      "at": {
+       "description": "RFC 3339 date-time in UTC.",
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+       "type": "string"
+      },
+      "categories": {
+       "description": "The categories the action touched (SPEC §7.5).",
+       "items": {
+        "pattern": "^(profile\\.[a-z][a-z0-9_.]*|memory|memory\\.sensitive|review|audit|export|erasure|grant|principal|key|partition|conn\\.[a-z][a-z0-9]{0,15}|ext\\.[a-z][a-z0-9_]*)$",
+        "type": "string"
+       },
+       "type": "array",
+       "uniqueItems": true
+      },
+      "channel": {
+       "description": "mcp: a tool call. management: the owner or admin surface. import, export: portability operations. system: server-side jobs such as consolidation or retention.",
+       "enum": [
+        "mcp",
+        "management",
+        "import",
+        "export",
+        "system"
+       ]
+      },
+      "client": {
+       "description": "OAuth client_id or client name.",
+       "maxLength": 512,
+       "type": "string"
+      },
+      "counts": {
+       "additionalProperties": false,
+       "properties": {
+        "deleted": {
+         "minimum": 0,
+         "type": "integer"
+        },
+        "matched": {
+         "minimum": 0,
+         "type": "integer"
+        },
+        "returned": {
+         "minimum": 0,
+         "type": "integer"
+        },
+        "written": {
+         "minimum": 0,
+         "type": "integer"
+        }
+       },
+       "type": "object"
+      },
+      "duration_ms": {
+       "minimum": 0,
+       "type": "integer"
+      },
+      "grant": {
+       "description": "Stable grant id (token family) that survives refresh.",
+       "maxLength": 128,
+       "type": "string"
+      },
+      "id": {
+       "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+       "type": "string"
+      },
+      "object_ids": {
+       "description": "Opaque ids (page id, grant id) of the objects touched. Never paths.",
+       "items": {
+        "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+        "type": "string"
+       },
+       "maxItems": 100,
+       "type": "array"
+      },
+      "on_behalf_of": {
+       "description": "The human an agent acted for, when delegated (SPEC §7.4).",
+       "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+       "type": "string"
+      },
+      "outcome": {
+       "description": "ok, or the SPEC §6.3 error code.",
+       "enum": [
+        "ok",
+        "invalid_input",
+        "not_found",
+        "forbidden",
+        "conflict",
+        "too_large",
+        "rate_limited",
+        "locked",
+        "unsupported",
+        "internal",
+        "action_required",
+        "cursor_expired"
+       ]
+      },
+      "partitions": {
+       "description": "Partitions the action touched.",
+       "items": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "type": "string"
+       },
+       "type": "array",
+       "uniqueItems": true
+      },
+      "principal": {
+       "description": "The authenticated principal. Absent only for unauthenticated attempts.",
+       "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+       "type": "string"
+      },
+      "review_verb": {
+       "description": "For review resolutions: the verb applied.",
+       "pattern": "^(approve|reject|[a-z][a-z0-9-]*:[a-z][a-z0-9_-]*)$",
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "at",
+      "channel",
+      "action",
+      "categories",
+      "outcome"
+     ],
+     "title": "PCP audit entry",
+     "type": "object"
+    },
+    "type": "array"
+   },
+   "next_cursor": {
+    "description": "Opaque pagination cursor from a previous result.",
+    "maxLength": 512,
+    "type": "string"
+   }
+  },
+  "required": [
+   "entries"
+  ],
+  "type": "object"
+ },
+ "context_brief_input": {
+  "properties": {
+   "focus": {
+    "description": "What the conversation is about, to rank memory.",
+    "maxLength": 2000,
+    "type": "string"
+   },
+   "token_budget": {
+    "maximum": 50000,
+    "minimum": 200,
+    "type": "integer"
+   }
+  },
+  "type": "object"
+ },
+ "context_brief_output": {
+  "properties": {
+   "kind": {
+    "enum": [
+     "personal",
+     "work",
+     "team"
+    ]
+   },
+   "memory": {
+    "items": {
+     "allOf": [
+      {
+       "properties": {
+        "also_in": {
+         "description": "The page's further partitions that the caller can read (SPEC §7.3 item 5).",
+         "items": {
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "type": "string"
+         },
+         "type": "array",
+         "uniqueItems": true
+        },
+        "id": {
+         "type": "string"
+        },
+        "lifecycle": {
+         "enum": [
+          "active",
+          "validated",
+          "stale",
+          "archived"
+         ]
+        },
+        "partition": {
+         "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+         "type": "string"
+        },
+        "path": {
+         "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+         "maxLength": 255,
+         "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+         "type": "string"
+        },
+        "review_state": {
+         "enum": [
+          "proposed",
+          "approved",
+          "rejected"
+         ]
+        },
+        "sensitivity": {
+         "enum": [
+          "normal",
+          "sensitive"
+         ]
+        },
+        "title": {
+         "type": "string"
+        },
+        "type": {
+         "enum": [
+          "episodic",
+          "semantic",
+          "procedural"
+         ]
+        },
+        "updated": {
+         "description": "RFC 3339 date-time in UTC, with a Z offset.",
+         "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+         "type": "string"
+        },
+        "valid_from": {
+         "type": "string"
+        },
+        "valid_until": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "path",
+        "title",
+        "updated"
+       ],
+       "type": "object"
+      }
+     ],
+     "properties": {
+      "excerpt": {
+       "type": "string"
+      }
+     }
+    },
+    "type": "array"
+   },
+   "omitted": {
+    "description": "Parts left out because the token's scopes do not cover them, for example profile.core or memory, or because they are locked (SPEC §9.1.5 item 2).",
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "partitions": {
+    "items": {
+     "properties": {
+      "access": {
+       "description": "The caller's effective rights here: scope intersected with ACL (SPEC §7.3).",
+       "items": {
+        "enum": [
+         "read",
+         "propose",
+         "write",
+         "review"
+        ]
+       },
+       "type": "array",
+       "uniqueItems": true
+      },
+      "encryption": {
+       "allOf": [
+        {
+         "if": {
+          "properties": {
+           "key_custody": {
+            "const": "host"
+           }
+          }
+         },
+         "then": {
+          "properties": {
+           "readable_by": {
+            "contains": {
+             "const": "host"
+            }
+           }
+          }
+         }
+        },
+        {
+         "if": {
+          "properties": {
+           "key_custody": {
+            "const": "user"
+           }
+          }
+         },
+         "then": {
+          "properties": {
+           "readable_by": {
+            "contains": {
+             "const": "host_in_request"
+            },
+            "not": {
+             "contains": {
+              "const": "host"
+             }
+            }
+           }
+          }
+         }
+        },
+        {
+         "else": {
+          "properties": {
+           "e2e": {
+            "const": false
+           }
+          }
+         },
+         "if": {
+          "properties": {
+           "key_custody": {
+            "const": "device"
+           }
+          }
+         },
+         "then": {
+          "properties": {
+           "readable_by": {
+            "not": {
+             "contains": {
+              "enum": [
+               "host",
+               "host_in_request"
+              ]
+             }
+            }
+           }
+          }
+         }
+        }
+       ],
+       "description": "The partition's own key custody, when it has one (SPEC §2.4, §9.1.9). A partition without it has the context's.",
+       "properties": {
+        "e2e": {
+         "description": "End-to-end encrypted. MAY be true only when key_custody is device. Defaults to false.",
+         "type": "boolean"
+        },
+        "key_custody": {
+         "description": "host: the host holds keys that decrypt the context without any principal's involvement. user: keys are wrapped by secrets only principals, and clients they authorized, hold; the host decrypts only while serving a request a principal authorized, and keeps neither keys nor plaintext afterwards (SPEC §9.1.3). device: plaintext and keys exist only on principals' devices; the host stores ciphertext (SPEC §9.1.4).",
+         "enum": [
+          "host",
+          "user",
+          "device"
+         ]
+        },
+        "readable_by": {
+         "contains": {
+          "const": "principals"
+         },
+         "description": "Every party that can obtain plaintext. principals: authorized principals through their clients (always listed). host_in_request: the host, only while serving an authorized request. host: the host, at any time. escrow: a third party holding a recovery share.",
+         "items": {
+          "enum": [
+           "principals",
+           "host_in_request",
+           "host",
+           "escrow"
+          ]
+         },
+         "minItems": 1,
+         "type": "array",
+         "uniqueItems": true
+        }
+       },
+       "required": [
+        "key_custody",
+        "readable_by"
+       ],
+       "type": "object",
+       "unevaluatedProperties": false
+      },
+      "label": {
+       "type": "string"
+      },
+      "name": {
+       "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+       "type": "string"
+      },
+      "review_required": {
+       "description": "true when the caller's writes here become proposals.",
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "name",
+      "access"
+     ],
+     "type": "object"
+    },
+    "type": "array"
+   },
+   "profile": {
+    "anyOf": [
+     {
+      "type": "null"
+     },
+     {
+      "additionalProperties": false,
+      "description": "Low-sensitivity, high-utility personal context. Everything sensitive belongs in an extension namespace, never here.",
+      "properties": {
+       "ai_instructions": {
+        "description": "Standing free-text instructions to any AI assistant.",
+        "type": "string"
+       },
+       "communication": {
+        "additionalProperties": false,
+        "properties": {
+         "formatting": {
+          "description": "e.g. 'prose over bullets; action items at end'",
+          "type": "string"
+         },
+         "tone": {
+          "description": "e.g. 'direct, warm, no fluff'",
+          "type": "string"
+         },
+         "verbosity": {
+          "enum": [
+           "minimal",
+           "concise",
+           "balanced",
+           "detailed"
+          ]
+         }
+        },
+        "type": "object"
+       },
+       "interests": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "languages": {
+        "description": "Ordered by preference.",
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "code": {
+           "description": "BCP 47, e.g. 'de', 'en-US'",
+           "type": "string"
+          },
+          "contexts": {
+           "description": "When to use this language, e.g. ['family', 'informal']",
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "proficiency": {
+           "enum": [
+            "native",
+            "fluent",
+            "conversational",
+            "basic"
+           ]
+          }
+         },
+         "required": [
+          "code"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "locale": {
+        "description": "BCP 47, drives date/number formats",
+        "type": "string"
+       },
+       "location": {
+        "additionalProperties": false,
+        "description": "Coarse only. Street addresses belong in pcp.home.",
+        "properties": {
+         "city": {
+          "type": "string"
+         },
+         "country": {
+          "description": "ISO 3166-1 alpha-2",
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "name": {
+        "description": "Full name",
+        "type": "string"
+       },
+       "pcp_version": {
+        "description": "The PCP version the document was written for. Servers accept every listed version.",
+        "enum": [
+         "0.1",
+         "0.2",
+         "0.3",
+         "0.4"
+        ]
+       },
+       "preferred_name": {
+        "type": "string"
+       },
+       "pronouns": {
+        "type": "string"
+       },
+       "timezone": {
+        "description": "IANA, e.g. 'Europe/Madrid'",
+        "type": "string"
+       },
+       "updated": {
+        "description": "RFC 3339 date-time in UTC.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+        "type": "string"
+       },
+       "work": {
+        "additionalProperties": false,
+        "properties": {
+         "context": {
+          "description": "Free text professional context",
+          "type": "string"
+         },
+         "field": {
+          "type": "string"
+         },
+         "organization": {
+          "type": "string"
+         },
+         "role": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "required": [
+       "pcp_version",
+       "name"
+      ],
+      "title": "PCP Core Profile",
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "description": "Optional profile of a team context (SPEC §4.2): what the team is and who is in it. Facts about individual people belong in their own contexts, not here.",
+      "properties": {
+       "ai_instructions": {
+        "description": "Standing instructions to any assistant working in this context.",
+        "type": "string"
+       },
+       "controller": {
+        "description": "The context's controller (SPEC §1.2).",
+        "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+        "type": "string"
+       },
+       "languages": {
+        "description": "Working languages, ordered by preference (BCP 47).",
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "members": {
+        "description": "Principals with access to the context. Servers MAY list only the members the caller can see.",
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "display_name": {
+           "type": "string"
+          },
+          "principal": {
+           "description": "A typed principal id (SPEC §1.3): human:, agent:, org: or service:, then a local id.",
+           "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+           "type": "string"
+          },
+          "role": {
+           "description": "Server-defined role label, for example agent or curator.",
+           "type": "string"
+          }
+         },
+         "required": [
+          "principal"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "name": {
+        "description": "The team's name.",
+        "minLength": 1,
+        "type": "string"
+       },
+       "pcp_version": {
+        "description": "The PCP version the document was written for. Servers accept every listed version (SPEC §2.6 item 4).",
+        "enum": [
+         "0.3",
+         "0.4"
+        ]
+       },
+       "purpose": {
+        "description": "What the team works on, in a sentence or two.",
+        "type": "string"
+       },
+       "timezone": {
+        "description": "IANA, e.g. 'Europe/Madrid'",
+        "type": "string"
+       },
+       "updated": {
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+        "type": "string"
+       }
+      },
+      "required": [
+       "pcp_version",
+       "name"
+      ],
+      "title": "PCP Team Profile",
+      "type": "object"
+     }
+    ]
+   },
+   "profile_type": {
+    "enum": [
+     "core",
+     "team",
+     "none"
+    ]
+   },
+   "truncated": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "kind",
+   "profile_type",
+   "memory",
+   "omitted"
+  ],
+  "type": "object"
+ },
+ "erase_request_input": {
+  "description": "Optional tool (SPEC §8.9.4). Exactly one of subject, paths or ids; the server enforces it and reports invalid_input. dry_run defaults to true, so a first call never deletes.",
+  "properties": {
+   "dry_run": {
+    "default": true,
+    "description": "Report counts of what would be erased and delete nothing.",
+    "type": "boolean"
+   },
+   "ids": {
+    "items": {
+     "maxLength": 128,
+     "type": "string"
+    },
+    "maxItems": 500,
+    "minItems": 1,
+    "type": "array"
+   },
+   "include_derived": {
+    "default": true,
+    "description": "Also erase pages derived from the targets (derived_from, consolidation output).",
+    "type": "boolean"
+   },
+   "paths": {
+    "items": {
+     "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+     "maxLength": 255,
+     "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+     "type": "string"
+    },
+    "maxItems": 500,
+    "minItems": 1,
+    "type": "array"
+   },
+   "subject": {
+    "description": "Erase everything matching this subject, by the server's documented matching.",
+    "maxLength": 500,
+    "minLength": 1,
+    "type": "string"
+   }
+  },
+  "type": "object"
+ },
+ "erase_request_output": {
+  "properties": {
+   "dry_run": {
+    "type": "boolean"
+   },
+   "receipt": {
+    "additionalProperties": false,
+    "allOf": [
+     {
+      "if": {
+       "properties": {
+        "status": {
+         "const": "complete"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "residue": {
+         "additionalProperties": {
+          "const": 0
+         }
+        }
+       },
+       "required": [
+        "completed_at"
+       ]
+      }
+     }
+    ],
+    "description": "For a real run: the receipt.",
+    "properties": {
+     "audit_ids": {
+      "description": "Ids of the audit entries for the request and the completion.",
+      "items": {
+       "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "completed_at": {
+      "description": "RFC 3339 date-time in UTC, with a Z offset.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+      "type": "string"
+     },
+     "counts": {
+      "additionalProperties": {
+       "minimum": 0,
+       "type": "integer"
+      },
+      "description": "Items removed per store: pages, revisions, history, derived, index, extension:<id>, exports, backups, or a server-defined store.",
+      "propertyNames": {
+       "pattern": "^[a-z][a-z0-9_.:-]{0,63}$"
+      },
+      "type": "object"
+     },
+     "id": {
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+      "type": "string"
+     },
+     "include_derived": {
+      "description": "Whether pages derived from the targets were erased too. Default true.",
+      "type": "boolean"
+     },
+     "kind": {
+      "description": "subject: everything matching a subject string, with what was derived from it. pages: named pages, with what was derived from them. principal: what a former principal wrote or had written on their behalf (SPEC §9.2.4); no subject_digest. context: the whole context.",
+      "enum": [
+       "subject",
+       "pages",
+       "principal",
+       "context"
+      ]
+     },
+     "propagation": {
+      "description": "Stores the server does not delete from directly (backups, replicas, workers), and what each reported.",
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "detail": {
+         "maxLength": 500,
+         "type": "string"
+        },
+        "due_by": {
+         "description": "For pending: when the store will have removed the data, for example the end of a backup retention window.",
+         "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+         "type": "string"
+        },
+        "method": {
+         "description": "How the store was cleared: deleted, or shredded when the keys that decrypt its copies were destroyed (SPEC §9.1.8).",
+         "enum": [
+          "deleted",
+          "shredded"
+         ]
+        },
+        "status": {
+         "enum": [
+          "ok",
+          "failed",
+          "pending"
+         ]
+        },
+        "store": {
+         "pattern": "^[a-z][a-z0-9_.:-]{0,63}$",
+         "type": "string"
+        }
+       },
+       "required": [
+        "store",
+        "status"
+       ],
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "requested_at": {
+      "description": "RFC 3339 date-time in UTC, with a Z offset.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+      "type": "string"
+     },
+     "requested_by": {
+      "description": "A typed principal id (SPEC §1.3): human:, agent:, org: or service:, then a local id.",
+      "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+      "type": "string"
+     },
+     "residue": {
+      "additionalProperties": {
+       "minimum": 0,
+       "type": "integer"
+      },
+      "description": "Items the post-erasure check still found, per store. All zero for a complete erasure.",
+      "propertyNames": {
+       "pattern": "^[a-z][a-z0-9_.:-]{0,63}$"
+      },
+      "type": "object"
+     },
+     "status": {
+      "description": "complete: no residue and every propagation ok. pending_propagation: no residue, some propagation pending. residue_found: residue, or a propagation failed.",
+      "enum": [
+       "complete",
+       "pending_propagation",
+       "residue_found"
+      ]
+     },
+     "subject_digest": {
+      "additionalProperties": false,
+      "description": "For kind subject: a keyed digest of the normalized subject, so the server can later confirm whether a given subject was erased without storing it. Receipts made before keyed digests omit it.",
+      "properties": {
+       "alg": {
+        "const": "hmac-sha256"
+       },
+       "key_id": {
+        "description": "Which server-held key was used. The key is never exported.",
+        "maxLength": 128,
+        "type": "string"
+       },
+       "value": {
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
+       }
+      },
+      "required": [
+       "alg",
+       "key_id",
+       "value"
+      ],
+      "type": "object"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "requested_by",
+     "requested_at",
+     "counts",
+     "residue",
+     "status"
+    ],
+    "title": "PCP erasure receipt",
+    "type": "object"
+   },
+   "would_erase": {
+    "additionalProperties": {
+     "minimum": 0,
+     "type": "integer"
+    },
+    "description": "For a dry run: items per store that the erasure would remove.",
+    "type": "object"
+   }
+  },
+  "required": [
+   "dry_run"
+  ],
+  "type": "object"
+ },
+ "error": {
+  "description": "structuredContent of an isError result (SPEC §6.3).",
+  "properties": {
+   "error": {
+    "allOf": [
+     {
+      "if": {
+       "properties": {
+        "code": {
+         "const": "action_required"
+        }
+       },
+       "required": [
+        "code"
+       ]
+      },
+      "then": {
+       "required": [
+        "connection"
+       ]
+      }
+     }
+    ],
+    "properties": {
+     "code": {
+      "enum": [
+       "invalid_input",
+       "not_found",
+       "forbidden",
+       "conflict",
+       "too_large",
+       "rate_limited",
+       "locked",
+       "unsupported",
+       "internal",
+       "action_required",
+       "cursor_expired"
+      ]
+     },
+     "connection": {
+      "description": "With action_required: the id of the connection the person must act on in their host (SPEC §6.3). Never anything the source returned.",
+      "pattern": "^[a-z][a-z0-9]{0,15}$",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "required_scopes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "violations": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   }
+  },
+  "required": [
+   "error"
+  ],
+  "type": "object"
+ },
+ "export_create_input": {
+  "description": "Optional tool (SPEC §8.1). Bundles what the token can read into an archive.",
+  "properties": {
+   "encrypt_to": {
+    "description": "Recipient public keys for archive-level encryption (SPEC §8.4). Absent: the server's documented default.",
+    "items": {
+     "maxLength": 1000,
+     "type": "string"
+    },
+    "maxItems": 10,
+    "type": "array"
+   },
+   "include_audit": {
+    "default": true,
+    "type": "boolean"
+   }
+  },
+  "type": "object"
+ },
+ "export_create_output": {
+  "properties": {
+   "bytes": {
+    "minimum": 0,
+    "type": "integer"
+   },
+   "coverage": {
+    "enum": [
+     "full",
+     "partial"
+    ]
+   },
+   "download_url": {
+    "description": "Short-lived URL of the archive, when ready. Also returned as a resource_link content block.",
+    "format": "uri",
+    "type": "string"
+   },
+   "expires_at": {
+    "description": "RFC 3339 date-time in UTC, with a Z offset.",
+    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+    "type": "string"
+   },
+   "export_id": {
+    "maxLength": 128,
+    "type": "string"
+   },
+   "page_count": {
+    "minimum": 0,
+    "type": "integer"
+   },
+   "sha256": {
+    "description": "SHA-256 of the archive file.",
+    "pattern": "^[a-f0-9]{64}$",
+    "type": "string"
+   },
+   "status": {
+    "enum": [
+     "pending",
+     "ready",
+     "failed"
+    ]
+   }
+  },
+  "required": [
+   "export_id",
+   "status",
+   "coverage"
+  ],
+  "type": "object"
+ },
+ "frontmatter_input": {
+  "allOf": [
+   {
+    "additionalProperties": false,
+    "description": "Every frontmatter key, with none required. Tool inputs reuse this (SPEC §6.2).",
+    "patternProperties": {
+     "^x[_-][A-Za-z0-9_-]+$": {
+      "description": "Implementation or import keys. Preserved on round trip; never interpreted by other servers."
+     }
+    },
+    "properties": {
+     "also_in": {
+      "description": "Further partitions whose readers may read the page (SPEC §7.3). Never the owner partition, no repeats. Absent or empty means none. A reader sees only the names it can read.",
+      "items": {
+       "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+       "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+     },
+     "confidence": {
+      "description": "How sure the context is that the content is true.",
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+     },
+     "derived_from": {
+      "items": {
+       "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+       "maxLength": 255,
+       "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+       "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+     },
+     "expires": {
+      "description": "Retention. After this instant the page is not returned and SHOULD be deleted. Distinct from valid_until.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+      "type": "string"
+     },
+     "id": {
+      "description": "Server-stamped, optional. An opaque id, unique in the context and stable when the page is moved.",
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+      "type": "string"
+     },
+     "importance": {
+      "description": "Salience for retrieval and retention. Not confidence.",
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+     },
+     "lifecycle": {
+      "enum": [
+       "active",
+       "validated",
+       "stale",
+       "archived"
+      ]
+     },
+     "partition": {
+      "description": "The page's owner partition (SPEC §5.3). Absent means \"default\".",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+      "type": "string"
+     },
+     "recorded_at": {
+      "description": "Server-stamped. Transaction time: when the context first recorded this page. Never changes afterwards; kept on import.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+      "type": "string"
+     },
+     "relations": {
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "confidence": {
+         "maximum": 1,
+         "minimum": 0,
+         "type": "number"
+        },
+        "rel": {
+         "anyOf": [
+          {
+           "enum": [
+            "supersedes",
+            "contradicts",
+            "refines",
+            "about"
+           ]
+          },
+          {
+           "pattern": "^[a-z][a-z0-9-]*:[a-z][a-z0-9_-]*$",
+           "type": "string"
+          }
+         ],
+         "description": "A core relation, or a namespaced one (<prefix>:<name>) kept for lossless imports."
+        },
+        "target": {
+         "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+         "maxLength": 255,
+         "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+         "type": "string"
+        }
+       },
+       "required": [
+        "rel",
+        "target"
+       ],
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "review": {
+      "additionalProperties": false,
+      "allOf": [
+       {
+        "if": {
+         "properties": {
+          "state": {
+           "const": "rejected"
+          }
+         }
+        },
+        "then": {
+         "required": [
+          "rejected"
+         ]
+        }
+       }
+      ],
+      "description": "Review state (SPEC §5.4). Absent means approved.",
+      "properties": {
+       "generated": {
+        "additionalProperties": false,
+        "description": "Server-stamped. Who produced the content under review, and when (OKF generated).",
+        "properties": {
+         "at": {
+          "description": "RFC 3339 date-time in UTC, with a Z offset.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+          "type": "string"
+         },
+         "by": {
+          "description": "A typed principal id (SPEC §1.3): human:, agent:, org: or service:, then a local id.",
+          "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+          "type": "string"
+         }
+        },
+        "required": [
+         "by",
+         "at"
+        ],
+        "type": "object"
+       },
+       "rejected": {
+        "additionalProperties": false,
+        "description": "Server-stamped. The rejection, when state is rejected.",
+        "properties": {
+         "at": {
+          "description": "RFC 3339 date-time in UTC, with a Z offset.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+          "type": "string"
+         },
+         "by": {
+          "description": "A typed principal id (SPEC §1.3): human:, agent:, org: or service:, then a local id.",
+          "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+          "type": "string"
+         }
+        },
+        "required": [
+         "by",
+         "at"
+        ],
+        "type": "object"
+       },
+       "state": {
+        "enum": [
+         "proposed",
+         "approved",
+         "rejected"
+        ]
+       },
+       "verified": {
+        "description": "Server-stamped. Each approval (OKF verified).",
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "at": {
+           "description": "RFC 3339 date-time in UTC, with a Z offset.",
+           "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+           "type": "string"
+          },
+          "by": {
+           "description": "A typed principal id (SPEC §1.3): human:, agent:, org: or service:, then a local id.",
+           "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+           "type": "string"
+          }
+         },
+         "required": [
+          "by",
+          "at"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       }
+      },
+      "required": [
+       "state"
+      ],
+      "type": "object"
+     },
+     "sensitivity": {
+      "description": "Authoritative. Absent means normal, except under style/ where the server stores sensitive unless the write says normal (SPEC §5.7).",
+      "enum": [
+       "normal",
+       "sensitive"
+      ]
+     },
+     "source": {
+      "additionalProperties": false,
+      "allOf": [
+       {
+        "if": {
+         "required": [
+          "connection"
+         ]
+        },
+        "then": {
+         "properties": {
+          "origin": {
+           "const": "connector"
+          }
+         },
+         "required": [
+          "origin"
+         ]
+        }
+       }
+      ],
+      "properties": {
+       "at": {
+        "description": "RFC 3339 full-date or date-time with an offset.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2}))?$",
+        "type": "string"
+       },
+       "basis": {
+        "description": "provided: the person or team stated it. observed: recorded from activity. inferred: derived by a model or rule.",
+        "enum": [
+         "provided",
+         "observed",
+         "inferred"
+        ]
+       },
+       "client": {
+        "description": "Server-stamped. The client that wrote the page (OAuth client_id or client name).",
+        "maxLength": 512,
+        "type": "string"
+       },
+       "connection": {
+        "description": "The connection a kept page came from (SPEC §6.7 item 2). Set with origin connector.",
+        "pattern": "^[a-z][a-z0-9]{0,15}$",
+        "type": "string"
+       },
+       "on_behalf_of": {
+        "description": "Server-stamped. The human principal an agent acted for, when delegated (SPEC §7.4).",
+        "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+        "type": "string"
+       },
+       "origin": {
+        "enum": [
+         "chat",
+         "agent",
+         "connector",
+         "import",
+         "user",
+         "consolidation"
+        ]
+       },
+       "principal": {
+        "description": "Server-stamped. The principal whose token created the page.",
+        "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+        "type": "string"
+       },
+       "session": {
+        "maxLength": 256,
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "tags": {
+      "items": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+     },
+     "title": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "episodic",
+       "semantic",
+       "procedural"
+      ]
+     },
+     "updated": {
+      "description": "Server-stamped. When the page last changed. Kept as is on import.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+      "type": "string"
+     },
+     "valid_from": {
+      "description": "RFC 3339 full-date or date-time with an offset.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2}))?$",
+      "type": "string"
+     },
+     "valid_until": {
+      "description": "RFC 3339 full-date or date-time with an offset.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2}))?$",
+      "type": "string"
+     },
+     "x_import": {
+      "additionalProperties": false,
+      "description": "Set by an importer in import mode (SPEC §8.7.3). Records where the page came from and keeps, once, every source value PCP has no key for. Restore never adds it. Kept on later exports and imports.",
+      "properties": {
+       "also_in": {
+        "description": "Further partitions from the source that the import left out of also_in: no mapping, or the importer lacks write on them (SPEC §8.7.3).",
+        "items": {
+         "maxLength": 64,
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "at": {
+        "description": "When the import ran.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+        "type": "string"
+       },
+       "context": {
+        "description": "The source context: its discovery URL or handle, when known.",
+        "maxLength": 512,
+        "type": "string"
+       },
+       "exporter": {
+        "description": "exporter.name from the archive manifest, or the source tool.",
+        "maxLength": 100,
+        "type": "string"
+       },
+       "fields": {
+        "description": "Source values with no PCP key, under their source names. Values that only restate a mapped key, and derived values (hashes, scores, embeddings), are not kept.",
+        "type": "object"
+       },
+       "format": {
+        "description": "pcp, or a foreign format named in docs/interop.md (agent-brain, basic-memory, mem0, supermemory, omp, remnic, dti-conversation).",
+        "pattern": "^[a-z][a-z0-9-]{0,49}$",
+        "type": "string"
+       },
+       "id": {
+        "description": "The item's id in the source.",
+        "maxLength": 256,
+        "type": "string"
+       },
+       "partition": {
+        "description": "The partition in the source context, when import mapped it to another.",
+        "maxLength": 64,
+        "type": "string"
+       },
+       "path": {
+        "description": "The page's path in the source, when the import renamed it or mapped it from another scheme.",
+        "maxLength": 255,
+        "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+        "type": "string"
+       },
+       "recorded_at": {
+        "description": "recorded_at in the source, which import replaces with the import instant.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+        "type": "string"
+       },
+       "review": {
+        "description": "The review object as it was in the source context, when import reset it.",
+        "type": "object"
+       },
+       "sha256": {
+        "description": "SHA-256 of the source file or record as received. With the path, the idempotency key (SPEC §8.7.3).",
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
+       },
+       "source": {
+        "description": "The source object as it was in the source context, with principal ids as they were there.",
+        "type": "object"
+       }
+      },
+      "required": [
+       "format",
+       "at"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "object"
+   }
+  ],
+  "description": "Frontmatter supplied by a client. title is required; server-stamped keys, including all of review, are ignored (SPEC §5.2.3).",
+  "required": [
+   "title"
+  ],
+  "type": "object"
+ },
+ "memory_changes_input": {
+  "description": "Optional tool, offered with the changes feature (SPEC §5.8).",
+  "properties": {
+   "cursor": {
+    "description": "next_cursor from the previous call. Absent: from the start.",
+    "maxLength": 512,
+    "type": "string"
+   },
+   "limit": {
+    "maximum": 100,
+    "minimum": 1,
+    "type": "integer"
+   }
+  },
+  "type": "object"
+ },
+ "memory_changes_output": {
+  "properties": {
+   "changes": {
+    "description": "In the order the server committed them (SPEC §5.8 item 2).",
+    "items": {
+     "oneOf": [
+      {
+       "allOf": [
+        {
+         "properties": {
+          "also_in": {
+           "description": "The page's further partitions that the caller can read (SPEC §7.3 item 5).",
+           "items": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+            "type": "string"
+           },
+           "type": "array",
+           "uniqueItems": true
+          },
+          "id": {
+           "type": "string"
+          },
+          "lifecycle": {
+           "enum": [
+            "active",
+            "validated",
+            "stale",
+            "archived"
+           ]
+          },
+          "partition": {
+           "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+           "type": "string"
+          },
+          "path": {
+           "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+           "maxLength": 255,
+           "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+           "type": "string"
+          },
+          "review_state": {
+           "enum": [
+            "proposed",
+            "approved",
+            "rejected"
+           ]
+          },
+          "sensitivity": {
+           "enum": [
+            "normal",
+            "sensitive"
+           ]
+          },
+          "title": {
+           "type": "string"
+          },
+          "type": {
+           "enum": [
+            "episodic",
+            "semantic",
+            "procedural"
+           ]
+          },
+          "updated": {
+           "description": "RFC 3339 date-time in UTC, with a Z offset.",
+           "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+           "type": "string"
+          },
+          "valid_from": {
+           "type": "string"
+          },
+          "valid_until": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "path",
+          "title",
+          "updated"
+         ],
+         "type": "object"
+        }
+       ],
+       "description": "A page that changed: the memory_list summary and changed_at (SPEC §5.8 item 2). In a context with the changes feature every page has an id, and its summary carries it (SPEC §5.8 item 9).",
+       "properties": {
+        "changed_at": {
+         "description": "RFC 3339 date-time in UTC, with a Z offset.",
+         "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "changed_at"
+       ]
+      },
+      {
+       "additionalProperties": false,
+       "description": "A page the caller can no longer read (SPEC §5.8 item 4). Metadata only: never the path, the title or anything else of the page.",
+       "properties": {
+        "changed_at": {
+         "description": "RFC 3339 date-time in UTC, with a Z offset.",
+         "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "partition": {
+         "description": "The last partition the caller could read the page in.",
+         "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+         "type": "string"
+        },
+        "reason": {
+         "description": "deleted (SPEC §8.10 item 3), erased (§8.9) or expired (§8.10 item 1). A page that moved out of the caller's reach is deleted.",
+         "enum": [
+          "deleted",
+          "erased",
+          "expired"
+         ]
+        }
+       },
+       "required": [
+        "id",
+        "partition",
+        "changed_at",
+        "reason"
+       ],
+       "type": "object"
+      }
+     ]
+    },
+    "type": "array"
+   },
+   "has_more": {
+    "description": "true when more changes are already waiting.",
+    "type": "boolean"
+   },
+   "next_cursor": {
+    "description": "The position after the last change returned. Never carries content.",
+    "maxLength": 512,
+    "type": "string"
+   }
+  },
+  "required": [
+   "changes",
+   "next_cursor",
+   "has_more"
+  ],
+  "type": "object"
+ },
+ "memory_list_input": {
+  "properties": {
+   "cursor": {
+    "description": "Opaque pagination cursor from a previous result.",
+    "maxLength": 512,
+    "type": "string"
+   },
+   "include_archived": {
+    "default": false,
+    "type": "boolean"
+   },
+   "include_review": {
+    "items": {
+     "enum": [
+      "proposed",
+      "rejected"
+     ]
+    },
+    "type": "array"
+   },
+   "include_stale": {
+    "default": true,
+    "description": "memory_list returns stale pages unless this is false.",
+    "type": "boolean"
+   },
+   "limit": {
+    "default": 50,
+    "maximum": 100,
+    "minimum": 1,
+    "type": "integer"
+   },
+   "partition": {
+    "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+    "type": "string"
+   },
+   "prefix": {
+    "description": "Only pages whose path starts with this string.",
+    "maxLength": 255,
+    "type": "string"
+   },
+   "type": {
+    "enum": [
+     "episodic",
+     "semantic",
+     "procedural"
+    ]
+   }
+  },
+  "type": "object"
+ },
+ "memory_list_output": {
+  "properties": {
+   "next_cursor": {
+    "description": "Opaque pagination cursor from a previous result.",
+    "maxLength": 512,
+    "type": "string"
+   },
+   "pages": {
+    "items": {
+     "properties": {
+      "also_in": {
+       "description": "The page's further partitions that the caller can read (SPEC §7.3 item 5).",
+       "items": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "type": "string"
+       },
+       "type": "array",
+       "uniqueItems": true
+      },
+      "id": {
+       "type": "string"
+      },
+      "lifecycle": {
+       "enum": [
+        "active",
+        "validated",
+        "stale",
+        "archived"
+       ]
+      },
+      "partition": {
+       "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+       "type": "string"
+      },
+      "path": {
+       "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+       "maxLength": 255,
+       "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+       "type": "string"
+      },
+      "review_state": {
+       "enum": [
+        "proposed",
+        "approved",
+        "rejected"
+       ]
+      },
+      "sensitivity": {
+       "enum": [
+        "normal",
+        "sensitive"
+       ]
+      },
+      "title": {
+       "type": "string"
+      },
+      "type": {
+       "enum": [
+        "episodic",
+        "semantic",
+        "procedural"
+       ]
+      },
+      "updated": {
+       "description": "RFC 3339 date-time in UTC, with a Z offset.",
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+       "type": "string"
+      },
+      "valid_from": {
+       "type": "string"
+      },
+      "valid_until": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "path",
+      "title",
+      "updated"
+     ],
+     "type": "object"
+    },
+    "type": "array"
+   }
+  },
+  "required": [
+   "pages"
+  ],
+  "type": "object"
+ },
+ "memory_propose_input": {
+  "properties": {
+   "body": {
+    "type": "string"
+   },
+   "frontmatter": {
+    "allOf": [
+     {
+      "additionalProperties": false,
+      "description": "Every frontmatter key, with none required. Tool inputs reuse this (SPEC §6.2).",
+      "patternProperties": {
+       "^x[_-][A-Za-z0-9_-]+$": {
+        "description": "Implementation or import keys. Preserved on round trip; never interpreted by other servers."
+       }
+      },
+      "properties": {
+       "also_in": {
+        "description": "Further partitions whose readers may read the page (SPEC §7.3). Never the owner partition, no repeats. Absent or empty means none. A reader sees only the names it can read.",
+        "items": {
+         "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+         "type": "string"
+        },
+        "type": "array",
+        "uniqueItems": true
+       },
+       "confidence": {
+        "description": "How sure the context is that the content is true.",
+        "maximum": 1,
+        "minimum": 0,
+        "type": "number"
+       },
+       "derived_from": {
+        "items": {
+         "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+         "maxLength": 255,
+         "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+         "type": "string"
+        },
+        "type": "array",
+        "uniqueItems": true
+       },
+       "expires": {
+        "description": "Retention. After this instant the page is not returned and SHOULD be deleted. Distinct from valid_until.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+        "type": "string"
+       },
+       "id": {
+        "description": "Server-stamped, optional. An opaque id, unique in the context and stable when the page is moved.",
+        "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+        "type": "string"
+       },
+       "importance": {
+        "description": "Salience for retrieval and retention. Not confidence.",
+        "maximum": 1,
+        "minimum": 0,
+        "type": "number"
+       },
+       "lifecycle": {
+        "enum": [
+         "active",
+         "validated",
+         "stale",
+         "archived"
+        ]
+       },
+       "partition": {
+        "description": "The page's owner partition (SPEC §5.3). Absent means \"default\".",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "type": "string"
+       },
+       "recorded_at": {
+        "description": "Server-stamped. Transaction time: when the context first recorded this page. Never changes afterwards; kept on import.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+        "type": "string"
+       },
+       "relations": {
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "confidence": {
+           "maximum": 1,
+           "minimum": 0,
+           "type": "number"
+          },
+          "rel": {
+           "anyOf": [
+            {
+             "enum": [
+              "supersedes",
+              "contradicts",
+              "refines",
+              "about"
+             ]
+            },
+            {
+             "pattern": "^[a-z][a-z0-9-]*:[a-z][a-z0-9_-]*$",
+             "type": "string"
+            }
+           ],
+           "description": "A core relation, or a namespaced one (<prefix>:<name>) kept for lossless imports."
+          },
+          "target": {
+           "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+           "maxLength": 255,
+           "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+           "type": "string"
+          }
+         },
+         "required": [
+          "rel",
+          "target"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "review": {
+        "additionalProperties": false,
+        "allOf": [
+         {
+          "if": {
+           "properties": {
+            "state": {
+             "const": "rejected"
+            }
+           }
+          },
+          "then": {
+           "required": [
+            "rejected"
+           ]
+          }
+         }
+        ],
+        "description": "Review state (SPEC §5.4). Absent means approved.",
+        "properties": {
+         "generated": {
+          "additionalProperties": false,
+          "description": "Server-stamped. Who produced the content under review, and when (OKF generated).",
+          "properties": {
+           "at": {
+            "description": "RFC 3339 date-time in UTC, with a Z offset.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+            "type": "string"
+           },
+           "by": {
+            "description": "A typed principal id (SPEC §1.3): human:, agent:, org: or service:, then a local id.",
+            "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+            "type": "string"
+           }
+          },
+          "required": [
+           "by",
+           "at"
+          ],
+          "type": "object"
+         },
+         "rejected": {
+          "additionalProperties": false,
+          "description": "Server-stamped. The rejection, when state is rejected.",
+          "properties": {
+           "at": {
+            "description": "RFC 3339 date-time in UTC, with a Z offset.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+            "type": "string"
+           },
+           "by": {
+            "description": "A typed principal id (SPEC §1.3): human:, agent:, org: or service:, then a local id.",
+            "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+            "type": "string"
+           }
+          },
+          "required": [
+           "by",
+           "at"
+          ],
+          "type": "object"
+         },
+         "state": {
+          "enum": [
+           "proposed",
+           "approved",
+           "rejected"
+          ]
+         },
+         "verified": {
+          "description": "Server-stamped. Each approval (OKF verified).",
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "at": {
+             "description": "RFC 3339 date-time in UTC, with a Z offset.",
+             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+             "type": "string"
+            },
+            "by": {
+             "description": "A typed principal id (SPEC §1.3): human:, agent:, org: or service:, then a local id.",
+             "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+             "type": "string"
+            }
+           },
+           "required": [
+            "by",
+            "at"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "state"
+        ],
+        "type": "object"
+       },
+       "sensitivity": {
+        "description": "Authoritative. Absent means normal, except under style/ where the server stores sensitive unless the write says normal (SPEC §5.7).",
+        "enum": [
+         "normal",
+         "sensitive"
+        ]
+       },
+       "source": {
+        "additionalProperties": false,
+        "allOf": [
+         {
+          "if": {
+           "required": [
+            "connection"
+           ]
+          },
+          "then": {
+           "properties": {
+            "origin": {
+             "const": "connector"
+            }
+           },
+           "required": [
+            "origin"
+           ]
+          }
+         }
+        ],
+        "properties": {
+         "at": {
+          "description": "RFC 3339 full-date or date-time with an offset.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2}))?$",
+          "type": "string"
+         },
+         "basis": {
+          "description": "provided: the person or team stated it. observed: recorded from activity. inferred: derived by a model or rule.",
+          "enum": [
+           "provided",
+           "observed",
+           "inferred"
+          ]
+         },
+         "client": {
+          "description": "Server-stamped. The client that wrote the page (OAuth client_id or client name).",
+          "maxLength": 512,
+          "type": "string"
+         },
+         "connection": {
+          "description": "The connection a kept page came from (SPEC §6.7 item 2). Set with origin connector.",
+          "pattern": "^[a-z][a-z0-9]{0,15}$",
+          "type": "string"
+         },
+         "on_behalf_of": {
+          "description": "Server-stamped. The human principal an agent acted for, when delegated (SPEC §7.4).",
+          "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+          "type": "string"
+         },
+         "origin": {
+          "enum": [
+           "chat",
+           "agent",
+           "connector",
+           "import",
+           "user",
+           "consolidation"
+          ]
+         },
+         "principal": {
+          "description": "Server-stamped. The principal whose token created the page.",
+          "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+          "type": "string"
+         },
+         "session": {
+          "maxLength": 256,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "tags": {
+        "items": {
+         "maxLength": 100,
+         "minLength": 1,
+         "type": "string"
+        },
+        "type": "array",
+        "uniqueItems": true
+       },
+       "title": {
+        "maxLength": 300,
+        "minLength": 1,
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "episodic",
+         "semantic",
+         "procedural"
+        ]
+       },
+       "updated": {
+        "description": "Server-stamped. When the page last changed. Kept as is on import.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+        "type": "string"
+       },
+       "valid_from": {
+        "description": "RFC 3339 full-date or date-time with an offset.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2}))?$",
+        "type": "string"
+       },
+       "valid_until": {
+        "description": "RFC 3339 full-date or date-time with an offset.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2}))?$",
+        "type": "string"
+       },
+       "x_import": {
+        "additionalProperties": false,
+        "description": "Set by an importer in import mode (SPEC §8.7.3). Records where the page came from and keeps, once, every source value PCP has no key for. Restore never adds it. Kept on later exports and imports.",
+        "properties": {
+         "also_in": {
+          "description": "Further partitions from the source that the import left out of also_in: no mapping, or the importer lacks write on them (SPEC §8.7.3).",
+          "items": {
+           "maxLength": 64,
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "at": {
+          "description": "When the import ran.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+          "type": "string"
+         },
+         "context": {
+          "description": "The source context: its discovery URL or handle, when known.",
+          "maxLength": 512,
+          "type": "string"
+         },
+         "exporter": {
+          "description": "exporter.name from the archive manifest, or the source tool.",
+          "maxLength": 100,
+          "type": "string"
+         },
+         "fields": {
+          "description": "Source values with no PCP key, under their source names. Values that only restate a mapped key, and derived values (hashes, scores, embeddings), are not kept.",
+          "type": "object"
+         },
+         "format": {
+          "description": "pcp, or a foreign format named in docs/interop.md (agent-brain, basic-memory, mem0, supermemory, omp, remnic, dti-conversation).",
+          "pattern": "^[a-z][a-z0-9-]{0,49}$",
+          "type": "string"
+         },
+         "id": {
+          "description": "The item's id in the source.",
+          "maxLength": 256,
+          "type": "string"
+         },
+         "partition": {
+          "description": "The partition in the source context, when import mapped it to another.",
+          "maxLength": 64,
+          "type": "string"
+         },
+         "path": {
+          "description": "The page's path in the source, when the import renamed it or mapped it from another scheme.",
+          "maxLength": 255,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+          "type": "string"
+         },
+         "recorded_at": {
+          "description": "recorded_at in the source, which import replaces with the import instant.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+          "type": "string"
+         },
+         "review": {
+          "description": "The review object as it was in the source context, when import reset it.",
+          "type": "object"
+         },
+         "sha256": {
+          "description": "SHA-256 of the source file or record as received. With the path, the idempotency key (SPEC §8.7.3).",
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+         },
+         "source": {
+          "description": "The source object as it was in the source context, with principal ids as they were there.",
+          "type": "object"
+         }
+        },
+        "required": [
+         "format",
+         "at"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "object"
+     }
+    ],
+    "description": "Frontmatter supplied by a client. title is required; server-stamped keys, including all of review, are ignored (SPEC §5.2.3).",
+    "required": [
+     "title"
+    ],
+    "type": "object"
+   },
+   "note": {
+    "description": "Why the change is proposed, for the reviewer.",
+    "maxLength": 2000,
+    "type": "string"
+   },
+   "path": {
+    "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+    "maxLength": 255,
+    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+    "type": "string"
+   }
+  },
+  "required": [
+   "path",
+   "body"
+  ],
+  "type": "object"
+ },
+ "memory_propose_output": {
+  "properties": {
+   "path": {
+    "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+    "maxLength": 255,
+    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+    "type": "string"
+   },
+   "review_state": {
+    "const": "proposed"
+   },
+   "revision": {
+    "type": "string"
+   },
+   "target_exists": {
+    "description": "true when the proposal would change an existing approved page.",
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "path",
+   "revision",
+   "review_state",
+   "target_exists"
+  ],
+  "type": "object"
+ },
+ "memory_read_input": {
+  "description": "Exactly one of path or id (SPEC §6.2).",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "path": {
+    "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+    "maxLength": 255,
+    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+    "type": "string"
+   },
+   "revision": {
+    "description": "Read a pending revision instead of the approved version (SPEC §5.4).",
+    "type": "string"
+   }
+  },
+  "type": "object"
+ },
+ "memory_read_output": {
+  "properties": {
+   "body": {
+    "description": "Markdown, without the frontmatter block.",
+    "type": "string"
+   },
+   "frontmatter": {
+    "allOf": [
+     {
+      "additionalProperties": false,
+      "description": "Every frontmatter key, with none required. Tool inputs reuse this (SPEC §6.2).",
+      "patternProperties": {
+       "^x[_-][A-Za-z0-9_-]+$": {
+        "description": "Implementation or import keys. Preserved on round trip; never interpreted by other servers."
+       }
+      },
+      "properties": {
+       "also_in": {
+        "description": "Further partitions whose readers may read the page (SPEC §7.3). Never the owner partition, no repeats. Absent or empty means none. A reader sees only the names it can read.",
+        "items": {
+         "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+         "type": "string"
+        },
+        "type": "array",
+        "uniqueItems": true
+       },
+       "confidence": {
+        "description": "How sure the context is that the content is true.",
+        "maximum": 1,
+        "minimum": 0,
+        "type": "number"
+       },
+       "derived_from": {
+        "items": {
+         "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+         "maxLength": 255,
+         "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+         "type": "string"
+        },
+        "type": "array",
+        "uniqueItems": true
+       },
+       "expires": {
+        "description": "Retention. After this instant the page is not returned and SHOULD be deleted. Distinct from valid_until.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+        "type": "string"
+       },
+       "id": {
+        "description": "Server-stamped, optional. An opaque id, unique in the context and stable when the page is moved.",
+        "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+        "type": "string"
+       },
+       "importance": {
+        "description": "Salience for retrieval and retention. Not confidence.",
+        "maximum": 1,
+        "minimum": 0,
+        "type": "number"
+       },
+       "lifecycle": {
+        "enum": [
+         "active",
+         "validated",
+         "stale",
+         "archived"
+        ]
+       },
+       "partition": {
+        "description": "The page's owner partition (SPEC §5.3). Absent means \"default\".",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "type": "string"
+       },
+       "recorded_at": {
+        "description": "Server-stamped. Transaction time: when the context first recorded this page. Never changes afterwards; kept on import.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+        "type": "string"
+       },
+       "relations": {
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "confidence": {
+           "maximum": 1,
+           "minimum": 0,
+           "type": "number"
+          },
+          "rel": {
+           "anyOf": [
+            {
+             "enum": [
+              "supersedes",
+              "contradicts",
+              "refines",
+              "about"
+             ]
+            },
+            {
+             "pattern": "^[a-z][a-z0-9-]*:[a-z][a-z0-9_-]*$",
+             "type": "string"
+            }
+           ],
+           "description": "A core relation, or a namespaced one (<prefix>:<name>) kept for lossless imports."
+          },
+          "target": {
+           "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+           "maxLength": 255,
+           "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+           "type": "string"
+          }
+         },
+         "required": [
+          "rel",
+          "target"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "review": {
+        "additionalProperties": false,
+        "allOf": [
+         {
+          "if": {
+           "properties": {
+            "state": {
+             "const": "rejected"
+            }
+           }
+          },
+          "then": {
+           "required": [
+            "rejected"
+           ]
+          }
+         }
+        ],
+        "description": "Review state (SPEC §5.4). Absent means approved.",
+        "properties": {
+         "generated": {
+          "additionalProperties": false,
+          "description": "Server-stamped. Who produced the content under review, and when (OKF generated).",
+          "properties": {
+           "at": {
+            "description": "RFC 3339 date-time in UTC, with a Z offset.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+            "type": "string"
+           },
+           "by": {
+            "description": "A typed principal id (SPEC §1.3): human:, agent:, org: or service:, then a local id.",
+            "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+            "type": "string"
+           }
+          },
+          "required": [
+           "by",
+           "at"
+          ],
+          "type": "object"
+         },
+         "rejected": {
+          "additionalProperties": false,
+          "description": "Server-stamped. The rejection, when state is rejected.",
+          "properties": {
+           "at": {
+            "description": "RFC 3339 date-time in UTC, with a Z offset.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+            "type": "string"
+           },
+           "by": {
+            "description": "A typed principal id (SPEC §1.3): human:, agent:, org: or service:, then a local id.",
+            "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+            "type": "string"
+           }
+          },
+          "required": [
+           "by",
+           "at"
+          ],
+          "type": "object"
+         },
+         "state": {
+          "enum": [
+           "proposed",
+           "approved",
+           "rejected"
+          ]
+         },
+         "verified": {
+          "description": "Server-stamped. Each approval (OKF verified).",
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "at": {
+             "description": "RFC 3339 date-time in UTC, with a Z offset.",
+             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+             "type": "string"
+            },
+            "by": {
+             "description": "A typed principal id (SPEC §1.3): human:, agent:, org: or service:, then a local id.",
+             "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+             "type": "string"
+            }
+           },
+           "required": [
+            "by",
+            "at"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "state"
+        ],
+        "type": "object"
+       },
+       "sensitivity": {
+        "description": "Authoritative. Absent means normal, except under style/ where the server stores sensitive unless the write says normal (SPEC §5.7).",
+        "enum": [
+         "normal",
+         "sensitive"
+        ]
+       },
+       "source": {
+        "additionalProperties": false,
+        "allOf": [
+         {
+          "if": {
+           "required": [
+            "connection"
+           ]
+          },
+          "then": {
+           "properties": {
+            "origin": {
+             "const": "connector"
+            }
+           },
+           "required": [
+            "origin"
+           ]
+          }
+         }
+        ],
+        "properties": {
+         "at": {
+          "description": "RFC 3339 full-date or date-time with an offset.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2}))?$",
+          "type": "string"
+         },
+         "basis": {
+          "description": "provided: the person or team stated it. observed: recorded from activity. inferred: derived by a model or rule.",
+          "enum": [
+           "provided",
+           "observed",
+           "inferred"
+          ]
+         },
+         "client": {
+          "description": "Server-stamped. The client that wrote the page (OAuth client_id or client name).",
+          "maxLength": 512,
+          "type": "string"
+         },
+         "connection": {
+          "description": "The connection a kept page came from (SPEC §6.7 item 2). Set with origin connector.",
+          "pattern": "^[a-z][a-z0-9]{0,15}$",
+          "type": "string"
+         },
+         "on_behalf_of": {
+          "description": "Server-stamped. The human principal an agent acted for, when delegated (SPEC §7.4).",
+          "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+          "type": "string"
+         },
+         "origin": {
+          "enum": [
+           "chat",
+           "agent",
+           "connector",
+           "import",
+           "user",
+           "consolidation"
+          ]
+         },
+         "principal": {
+          "description": "Server-stamped. The principal whose token created the page.",
+          "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+          "type": "string"
+         },
+         "session": {
+          "maxLength": 256,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "tags": {
+        "items": {
+         "maxLength": 100,
+         "minLength": 1,
+         "type": "string"
+        },
+        "type": "array",
+        "uniqueItems": true
+       },
+       "title": {
+        "maxLength": 300,
+        "minLength": 1,
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "episodic",
+         "semantic",
+         "procedural"
+        ]
+       },
+       "updated": {
+        "description": "Server-stamped. When the page last changed. Kept as is on import.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+        "type": "string"
+       },
+       "valid_from": {
+        "description": "RFC 3339 full-date or date-time with an offset.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2}))?$",
+        "type": "string"
+       },
+       "valid_until": {
+        "description": "RFC 3339 full-date or date-time with an offset.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2}))?$",
+        "type": "string"
+       },
+       "x_import": {
+        "additionalProperties": false,
+        "description": "Set by an importer in import mode (SPEC §8.7.3). Records where the page came from and keeps, once, every source value PCP has no key for. Restore never adds it. Kept on later exports and imports.",
+        "properties": {
+         "also_in": {
+          "description": "Further partitions from the source that the import left out of also_in: no mapping, or the importer lacks write on them (SPEC §8.7.3).",
+          "items": {
+           "maxLength": 64,
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "at": {
+          "description": "When the import ran.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+          "type": "string"
+         },
+         "context": {
+          "description": "The source context: its discovery URL or handle, when known.",
+          "maxLength": 512,
+          "type": "string"
+         },
+         "exporter": {
+          "description": "exporter.name from the archive manifest, or the source tool.",
+          "maxLength": 100,
+          "type": "string"
+         },
+         "fields": {
+          "description": "Source values with no PCP key, under their source names. Values that only restate a mapped key, and derived values (hashes, scores, embeddings), are not kept.",
+          "type": "object"
+         },
+         "format": {
+          "description": "pcp, or a foreign format named in docs/interop.md (agent-brain, basic-memory, mem0, supermemory, omp, remnic, dti-conversation).",
+          "pattern": "^[a-z][a-z0-9-]{0,49}$",
+          "type": "string"
+         },
+         "id": {
+          "description": "The item's id in the source.",
+          "maxLength": 256,
+          "type": "string"
+         },
+         "partition": {
+          "description": "The partition in the source context, when import mapped it to another.",
+          "maxLength": 64,
+          "type": "string"
+         },
+         "path": {
+          "description": "The page's path in the source, when the import renamed it or mapped it from another scheme.",
+          "maxLength": 255,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+          "type": "string"
+         },
+         "recorded_at": {
+          "description": "recorded_at in the source, which import replaces with the import instant.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+          "type": "string"
+         },
+         "review": {
+          "description": "The review object as it was in the source context, when import reset it.",
+          "type": "object"
+         },
+         "sha256": {
+          "description": "SHA-256 of the source file or record as received. With the path, the idempotency key (SPEC §8.7.3).",
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+         },
+         "source": {
+          "description": "The source object as it was in the source context, with principal ids as they were there.",
+          "type": "object"
+         }
+        },
+        "required": [
+         "format",
+         "at"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "object"
+     }
+    ],
+    "description": "The YAML frontmatter of a memory page (SPEC §5.2), validated as the JSON data model of YAML 1.2's core schema (timestamps are strings). Keys marked server-stamped are set by the server on write and kept as they are on import (SPEC §5.2.3).",
+    "required": [
+     "title",
+     "updated"
+    ],
+    "title": "PCP memory page frontmatter"
+   },
+   "path": {
+    "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+    "maxLength": 255,
+    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+    "type": "string"
+   },
+   "pending_revisions": {
+    "description": "Proposed revisions of this page the caller may see (SPEC §5.4).",
+    "minimum": 0,
+    "type": "integer"
+   }
+  },
+  "required": [
+   "path",
+   "frontmatter",
+   "body"
+  ],
+  "type": "object"
+ },
+ "memory_search_input": {
+  "properties": {
+   "as_of": {
+    "description": "Answer as the context stood at this instant (SPEC §5.5).",
+    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+    "type": "string"
+   },
+   "cursor": {
+    "description": "Opaque pagination cursor from a previous result.",
+    "maxLength": 512,
+    "type": "string"
+   },
+   "include_archived": {
+    "default": false,
+    "type": "boolean"
+   },
+   "include_review": {
+    "description": "Also return pages in these review states, where the caller may see them.",
+    "items": {
+     "enum": [
+      "proposed",
+      "rejected"
+     ]
+    },
+    "type": "array"
+   },
+   "include_stale": {
+    "default": false,
+    "type": "boolean"
+   },
+   "limit": {
+    "default": 10,
+    "maximum": 100,
+    "minimum": 1,
+    "type": "integer"
+   },
+   "partitions": {
+    "items": {
+     "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "query": {
+    "maxLength": 2000,
+    "minLength": 1,
+    "type": "string"
+   },
+   "tags": {
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "type": {
+    "enum": [
+     "episodic",
+     "semantic",
+     "procedural"
+    ]
+   }
+  },
+  "required": [
+   "query"
+  ],
+  "type": "object"
+ },
+ "memory_search_output": {
+  "properties": {
+   "as_of_exact": {
+    "description": "false when the server evaluated as_of against current page versions only.",
+    "type": "boolean"
+   },
+   "next_cursor": {
+    "description": "Opaque pagination cursor from a previous result.",
+    "maxLength": 512,
+    "type": "string"
+   },
+   "results": {
+    "items": {
+     "allOf": [
+      {
+       "properties": {
+        "also_in": {
+         "description": "The page's further partitions that the caller can read (SPEC §7.3 item 5).",
+         "items": {
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "type": "string"
+         },
+         "type": "array",
+         "uniqueItems": true
+        },
+        "id": {
+         "type": "string"
+        },
+        "lifecycle": {
+         "enum": [
+          "active",
+          "validated",
+          "stale",
+          "archived"
+         ]
+        },
+        "partition": {
+         "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+         "type": "string"
+        },
+        "path": {
+         "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+         "maxLength": 255,
+         "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+         "type": "string"
+        },
+        "review_state": {
+         "enum": [
+          "proposed",
+          "approved",
+          "rejected"
+         ]
+        },
+        "sensitivity": {
+         "enum": [
+          "normal",
+          "sensitive"
+         ]
+        },
+        "title": {
+         "type": "string"
+        },
+        "type": {
+         "enum": [
+          "episodic",
+          "semantic",
+          "procedural"
+         ]
+        },
+        "updated": {
+         "description": "RFC 3339 date-time in UTC, with a Z offset.",
+         "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+         "type": "string"
+        },
+        "valid_from": {
+         "type": "string"
+        },
+        "valid_until": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "path",
+        "title",
+        "updated"
+       ],
+       "type": "object"
+      }
+     ],
+     "properties": {
+      "score": {
+       "type": "number"
+      },
+      "snippet": {
+       "type": "string"
+      }
+     }
+    },
+    "type": "array"
+   }
+  },
+  "required": [
+   "results"
+  ],
+  "type": "object"
+ },
+ "memory_write_input": {
+  "properties": {
+   "body": {
+    "description": "Markdown. If it starts with a YAML frontmatter block and frontmatter is absent, the server parses that block as the frontmatter (SPEC §5.2.2).",
+    "type": "string"
+   },
+   "expected_updated": {
+    "description": "Optimistic concurrency: fail with conflict unless the page's updated equals this.",
+    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+    "type": "string"
+   },
+   "frontmatter": {
+    "allOf": [
+     {
+      "additionalProperties": false,
+      "description": "Every frontmatter key, with none required. Tool inputs reuse this (SPEC §6.2).",
+      "patternProperties": {
+       "^x[_-][A-Za-z0-9_-]+$": {
+        "description": "Implementation or import keys. Preserved on round trip; never interpreted by other servers."
+       }
+      },
+      "properties": {
+       "also_in": {
+        "description": "Further partitions whose readers may read the page (SPEC §7.3). Never the owner partition, no repeats. Absent or empty means none. A reader sees only the names it can read.",
+        "items": {
+         "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+         "type": "string"
+        },
+        "type": "array",
+        "uniqueItems": true
+       },
+       "confidence": {
+        "description": "How sure the context is that the content is true.",
+        "maximum": 1,
+        "minimum": 0,
+        "type": "number"
+       },
+       "derived_from": {
+        "items": {
+         "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+         "maxLength": 255,
+         "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+         "type": "string"
+        },
+        "type": "array",
+        "uniqueItems": true
+       },
+       "expires": {
+        "description": "Retention. After this instant the page is not returned and SHOULD be deleted. Distinct from valid_until.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+        "type": "string"
+       },
+       "id": {
+        "description": "Server-stamped, optional. An opaque id, unique in the context and stable when the page is moved.",
+        "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+        "type": "string"
+       },
+       "importance": {
+        "description": "Salience for retrieval and retention. Not confidence.",
+        "maximum": 1,
+        "minimum": 0,
+        "type": "number"
+       },
+       "lifecycle": {
+        "enum": [
+         "active",
+         "validated",
+         "stale",
+         "archived"
+        ]
+       },
+       "partition": {
+        "description": "The page's owner partition (SPEC §5.3). Absent means \"default\".",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "type": "string"
+       },
+       "recorded_at": {
+        "description": "Server-stamped. Transaction time: when the context first recorded this page. Never changes afterwards; kept on import.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+        "type": "string"
+       },
+       "relations": {
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "confidence": {
+           "maximum": 1,
+           "minimum": 0,
+           "type": "number"
+          },
+          "rel": {
+           "anyOf": [
+            {
+             "enum": [
+              "supersedes",
+              "contradicts",
+              "refines",
+              "about"
+             ]
+            },
+            {
+             "pattern": "^[a-z][a-z0-9-]*:[a-z][a-z0-9_-]*$",
+             "type": "string"
+            }
+           ],
+           "description": "A core relation, or a namespaced one (<prefix>:<name>) kept for lossless imports."
+          },
+          "target": {
+           "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+           "maxLength": 255,
+           "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+           "type": "string"
+          }
+         },
+         "required": [
+          "rel",
+          "target"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "review": {
+        "additionalProperties": false,
+        "allOf": [
+         {
+          "if": {
+           "properties": {
+            "state": {
+             "const": "rejected"
+            }
+           }
+          },
+          "then": {
+           "required": [
+            "rejected"
+           ]
+          }
+         }
+        ],
+        "description": "Review state (SPEC §5.4). Absent means approved.",
+        "properties": {
+         "generated": {
+          "additionalProperties": false,
+          "description": "Server-stamped. Who produced the content under review, and when (OKF generated).",
+          "properties": {
+           "at": {
+            "description": "RFC 3339 date-time in UTC, with a Z offset.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+            "type": "string"
+           },
+           "by": {
+            "description": "A typed principal id (SPEC §1.3): human:, agent:, org: or service:, then a local id.",
+            "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+            "type": "string"
+           }
+          },
+          "required": [
+           "by",
+           "at"
+          ],
+          "type": "object"
+         },
+         "rejected": {
+          "additionalProperties": false,
+          "description": "Server-stamped. The rejection, when state is rejected.",
+          "properties": {
+           "at": {
+            "description": "RFC 3339 date-time in UTC, with a Z offset.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+            "type": "string"
+           },
+           "by": {
+            "description": "A typed principal id (SPEC §1.3): human:, agent:, org: or service:, then a local id.",
+            "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+            "type": "string"
+           }
+          },
+          "required": [
+           "by",
+           "at"
+          ],
+          "type": "object"
+         },
+         "state": {
+          "enum": [
+           "proposed",
+           "approved",
+           "rejected"
+          ]
+         },
+         "verified": {
+          "description": "Server-stamped. Each approval (OKF verified).",
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "at": {
+             "description": "RFC 3339 date-time in UTC, with a Z offset.",
+             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+             "type": "string"
+            },
+            "by": {
+             "description": "A typed principal id (SPEC §1.3): human:, agent:, org: or service:, then a local id.",
+             "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+             "type": "string"
+            }
+           },
+           "required": [
+            "by",
+            "at"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "state"
+        ],
+        "type": "object"
+       },
+       "sensitivity": {
+        "description": "Authoritative. Absent means normal, except under style/ where the server stores sensitive unless the write says normal (SPEC §5.7).",
+        "enum": [
+         "normal",
+         "sensitive"
+        ]
+       },
+       "source": {
+        "additionalProperties": false,
+        "allOf": [
+         {
+          "if": {
+           "required": [
+            "connection"
+           ]
+          },
+          "then": {
+           "properties": {
+            "origin": {
+             "const": "connector"
+            }
+           },
+           "required": [
+            "origin"
+           ]
+          }
+         }
+        ],
+        "properties": {
+         "at": {
+          "description": "RFC 3339 full-date or date-time with an offset.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2}))?$",
+          "type": "string"
+         },
+         "basis": {
+          "description": "provided: the person or team stated it. observed: recorded from activity. inferred: derived by a model or rule.",
+          "enum": [
+           "provided",
+           "observed",
+           "inferred"
+          ]
+         },
+         "client": {
+          "description": "Server-stamped. The client that wrote the page (OAuth client_id or client name).",
+          "maxLength": 512,
+          "type": "string"
+         },
+         "connection": {
+          "description": "The connection a kept page came from (SPEC §6.7 item 2). Set with origin connector.",
+          "pattern": "^[a-z][a-z0-9]{0,15}$",
+          "type": "string"
+         },
+         "on_behalf_of": {
+          "description": "Server-stamped. The human principal an agent acted for, when delegated (SPEC §7.4).",
+          "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+          "type": "string"
+         },
+         "origin": {
+          "enum": [
+           "chat",
+           "agent",
+           "connector",
+           "import",
+           "user",
+           "consolidation"
+          ]
+         },
+         "principal": {
+          "description": "Server-stamped. The principal whose token created the page.",
+          "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+          "type": "string"
+         },
+         "session": {
+          "maxLength": 256,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "tags": {
+        "items": {
+         "maxLength": 100,
+         "minLength": 1,
+         "type": "string"
+        },
+        "type": "array",
+        "uniqueItems": true
+       },
+       "title": {
+        "maxLength": 300,
+        "minLength": 1,
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "episodic",
+         "semantic",
+         "procedural"
+        ]
+       },
+       "updated": {
+        "description": "Server-stamped. When the page last changed. Kept as is on import.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+        "type": "string"
+       },
+       "valid_from": {
+        "description": "RFC 3339 full-date or date-time with an offset.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2}))?$",
+        "type": "string"
+       },
+       "valid_until": {
+        "description": "RFC 3339 full-date or date-time with an offset.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2}))?$",
+        "type": "string"
+       },
+       "x_import": {
+        "additionalProperties": false,
+        "description": "Set by an importer in import mode (SPEC §8.7.3). Records where the page came from and keeps, once, every source value PCP has no key for. Restore never adds it. Kept on later exports and imports.",
+        "properties": {
+         "also_in": {
+          "description": "Further partitions from the source that the import left out of also_in: no mapping, or the importer lacks write on them (SPEC §8.7.3).",
+          "items": {
+           "maxLength": 64,
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "at": {
+          "description": "When the import ran.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+          "type": "string"
+         },
+         "context": {
+          "description": "The source context: its discovery URL or handle, when known.",
+          "maxLength": 512,
+          "type": "string"
+         },
+         "exporter": {
+          "description": "exporter.name from the archive manifest, or the source tool.",
+          "maxLength": 100,
+          "type": "string"
+         },
+         "fields": {
+          "description": "Source values with no PCP key, under their source names. Values that only restate a mapped key, and derived values (hashes, scores, embeddings), are not kept.",
+          "type": "object"
+         },
+         "format": {
+          "description": "pcp, or a foreign format named in docs/interop.md (agent-brain, basic-memory, mem0, supermemory, omp, remnic, dti-conversation).",
+          "pattern": "^[a-z][a-z0-9-]{0,49}$",
+          "type": "string"
+         },
+         "id": {
+          "description": "The item's id in the source.",
+          "maxLength": 256,
+          "type": "string"
+         },
+         "partition": {
+          "description": "The partition in the source context, when import mapped it to another.",
+          "maxLength": 64,
+          "type": "string"
+         },
+         "path": {
+          "description": "The page's path in the source, when the import renamed it or mapped it from another scheme.",
+          "maxLength": 255,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+          "type": "string"
+         },
+         "recorded_at": {
+          "description": "recorded_at in the source, which import replaces with the import instant.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+          "type": "string"
+         },
+         "review": {
+          "description": "The review object as it was in the source context, when import reset it.",
+          "type": "object"
+         },
+         "sha256": {
+          "description": "SHA-256 of the source file or record as received. With the path, the idempotency key (SPEC §8.7.3).",
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+         },
+         "source": {
+          "description": "The source object as it was in the source context, with principal ids as they were there.",
+          "type": "object"
+         }
+        },
+        "required": [
+         "format",
+         "at"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "object"
+     }
+    ],
+    "description": "Frontmatter supplied by a client. title is required; server-stamped keys, including all of review, are ignored (SPEC §5.2.3).",
+    "required": [
+     "title"
+    ],
+    "type": "object"
+   },
+   "path": {
+    "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+    "maxLength": 255,
+    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+    "type": "string"
+   }
+  },
+  "required": [
+   "path",
+   "body"
+  ],
+  "type": "object"
+ },
+ "memory_write_output": {
+  "properties": {
+   "applied": {
+    "description": "true when the page itself changed. false when the server stored the write as a proposal instead (SPEC §5.4).",
+    "type": "boolean"
+   },
+   "id": {
+    "type": "string"
+   },
+   "path": {
+    "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+    "maxLength": 255,
+    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+    "type": "string"
+   },
+   "review_state": {
+    "enum": [
+     "proposed",
+     "approved"
+    ]
+   },
+   "revision": {
+    "description": "Proposal id, when applied is false.",
+    "type": "string"
+   },
+   "updated": {
+    "description": "RFC 3339 date-time in UTC, with a Z offset.",
+    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+    "type": "string"
+   }
+  },
+  "required": [
+   "path",
+   "applied"
+  ],
+  "type": "object"
+ },
+ "partition_list_input": {
+  "properties": {},
+  "type": "object"
+ },
+ "partition_list_output": {
+  "properties": {
+   "partitions": {
+    "items": {
+     "properties": {
+      "access": {
+       "description": "The caller's effective rights here: scope intersected with ACL (SPEC §7.3).",
+       "items": {
+        "enum": [
+         "read",
+         "propose",
+         "write",
+         "review"
+        ]
+       },
+       "type": "array",
+       "uniqueItems": true
+      },
+      "encryption": {
+       "allOf": [
+        {
+         "if": {
+          "properties": {
+           "key_custody": {
+            "const": "host"
+           }
+          }
+         },
+         "then": {
+          "properties": {
+           "readable_by": {
+            "contains": {
+             "const": "host"
+            }
+           }
+          }
+         }
+        },
+        {
+         "if": {
+          "properties": {
+           "key_custody": {
+            "const": "user"
+           }
+          }
+         },
+         "then": {
+          "properties": {
+           "readable_by": {
+            "contains": {
+             "const": "host_in_request"
+            },
+            "not": {
+             "contains": {
+              "const": "host"
+             }
+            }
+           }
+          }
+         }
+        },
+        {
+         "else": {
+          "properties": {
+           "e2e": {
+            "const": false
+           }
+          }
+         },
+         "if": {
+          "properties": {
+           "key_custody": {
+            "const": "device"
+           }
+          }
+         },
+         "then": {
+          "properties": {
+           "readable_by": {
+            "not": {
+             "contains": {
+              "enum": [
+               "host",
+               "host_in_request"
+              ]
+             }
+            }
+           }
+          }
+         }
+        }
+       ],
+       "description": "The partition's own key custody, when it has one (SPEC §2.4, §9.1.9). A partition without it has the context's.",
+       "properties": {
+        "e2e": {
+         "description": "End-to-end encrypted. MAY be true only when key_custody is device. Defaults to false.",
+         "type": "boolean"
+        },
+        "key_custody": {
+         "description": "host: the host holds keys that decrypt the context without any principal's involvement. user: keys are wrapped by secrets only principals, and clients they authorized, hold; the host decrypts only while serving a request a principal authorized, and keeps neither keys nor plaintext afterwards (SPEC §9.1.3). device: plaintext and keys exist only on principals' devices; the host stores ciphertext (SPEC §9.1.4).",
+         "enum": [
+          "host",
+          "user",
+          "device"
+         ]
+        },
+        "readable_by": {
+         "contains": {
+          "const": "principals"
+         },
+         "description": "Every party that can obtain plaintext. principals: authorized principals through their clients (always listed). host_in_request: the host, only while serving an authorized request. host: the host, at any time. escrow: a third party holding a recovery share.",
+         "items": {
+          "enum": [
+           "principals",
+           "host_in_request",
+           "host",
+           "escrow"
+          ]
+         },
+         "minItems": 1,
+         "type": "array",
+         "uniqueItems": true
+        }
+       },
+       "required": [
+        "key_custody",
+        "readable_by"
+       ],
+       "type": "object",
+       "unevaluatedProperties": false
+      },
+      "label": {
+       "type": "string"
+      },
+      "name": {
+       "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+       "type": "string"
+      },
+      "review_required": {
+       "description": "true when the caller's writes here become proposals.",
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "name",
+      "access"
+     ],
+     "type": "object"
+    },
+    "type": "array"
+   }
+  },
+  "required": [
+   "partitions"
+  ],
+  "type": "object"
+ },
+ "profile_get_input": {
+  "properties": {
+   "namespaces": {
+    "description": "Extension namespaces to include. Default: every namespace the token's scopes cover.",
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   }
+  },
+  "type": "object"
+ },
+ "profile_get_output": {
+  "properties": {
+   "extensions": {
+    "additionalProperties": {
+     "type": "object"
+    },
+    "description": "Extension documents keyed by namespace, only those the token covers.",
+    "type": "object"
+   },
+   "profile": {
+    "anyOf": [
+     {
+      "type": "null"
+     },
+     {
+      "additionalProperties": false,
+      "description": "Low-sensitivity, high-utility personal context. Everything sensitive belongs in an extension namespace, never here.",
+      "properties": {
+       "ai_instructions": {
+        "description": "Standing free-text instructions to any AI assistant.",
+        "type": "string"
+       },
+       "communication": {
+        "additionalProperties": false,
+        "properties": {
+         "formatting": {
+          "description": "e.g. 'prose over bullets; action items at end'",
+          "type": "string"
+         },
+         "tone": {
+          "description": "e.g. 'direct, warm, no fluff'",
+          "type": "string"
+         },
+         "verbosity": {
+          "enum": [
+           "minimal",
+           "concise",
+           "balanced",
+           "detailed"
+          ]
+         }
+        },
+        "type": "object"
+       },
+       "interests": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "languages": {
+        "description": "Ordered by preference.",
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "code": {
+           "description": "BCP 47, e.g. 'de', 'en-US'",
+           "type": "string"
+          },
+          "contexts": {
+           "description": "When to use this language, e.g. ['family', 'informal']",
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "proficiency": {
+           "enum": [
+            "native",
+            "fluent",
+            "conversational",
+            "basic"
+           ]
+          }
+         },
+         "required": [
+          "code"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "locale": {
+        "description": "BCP 47, drives date/number formats",
+        "type": "string"
+       },
+       "location": {
+        "additionalProperties": false,
+        "description": "Coarse only. Street addresses belong in pcp.home.",
+        "properties": {
+         "city": {
+          "type": "string"
+         },
+         "country": {
+          "description": "ISO 3166-1 alpha-2",
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "name": {
+        "description": "Full name",
+        "type": "string"
+       },
+       "pcp_version": {
+        "description": "The PCP version the document was written for. Servers accept every listed version.",
+        "enum": [
+         "0.1",
+         "0.2",
+         "0.3",
+         "0.4"
+        ]
+       },
+       "preferred_name": {
+        "type": "string"
+       },
+       "pronouns": {
+        "type": "string"
+       },
+       "timezone": {
+        "description": "IANA, e.g. 'Europe/Madrid'",
+        "type": "string"
+       },
+       "updated": {
+        "description": "RFC 3339 date-time in UTC.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+        "type": "string"
+       },
+       "work": {
+        "additionalProperties": false,
+        "properties": {
+         "context": {
+          "description": "Free text professional context",
+          "type": "string"
+         },
+         "field": {
+          "type": "string"
+         },
+         "organization": {
+          "type": "string"
+         },
+         "role": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "required": [
+       "pcp_version",
+       "name"
+      ],
+      "title": "PCP Core Profile",
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "description": "Optional profile of a team context (SPEC §4.2): what the team is and who is in it. Facts about individual people belong in their own contexts, not here.",
+      "properties": {
+       "ai_instructions": {
+        "description": "Standing instructions to any assistant working in this context.",
+        "type": "string"
+       },
+       "controller": {
+        "description": "The context's controller (SPEC §1.2).",
+        "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+        "type": "string"
+       },
+       "languages": {
+        "description": "Working languages, ordered by preference (BCP 47).",
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "members": {
+        "description": "Principals with access to the context. Servers MAY list only the members the caller can see.",
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "display_name": {
+           "type": "string"
+          },
+          "principal": {
+           "description": "A typed principal id (SPEC §1.3): human:, agent:, org: or service:, then a local id.",
+           "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+           "type": "string"
+          },
+          "role": {
+           "description": "Server-defined role label, for example agent or curator.",
+           "type": "string"
+          }
+         },
+         "required": [
+          "principal"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "name": {
+        "description": "The team's name.",
+        "minLength": 1,
+        "type": "string"
+       },
+       "pcp_version": {
+        "description": "The PCP version the document was written for. Servers accept every listed version (SPEC §2.6 item 4).",
+        "enum": [
+         "0.3",
+         "0.4"
+        ]
+       },
+       "purpose": {
+        "description": "What the team works on, in a sentence or two.",
+        "type": "string"
+       },
+       "timezone": {
+        "description": "IANA, e.g. 'Europe/Madrid'",
+        "type": "string"
+       },
+       "updated": {
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+        "type": "string"
+       }
+      },
+      "required": [
+       "pcp_version",
+       "name"
+      ],
+      "title": "PCP Team Profile",
+      "type": "object"
+     }
+    ],
+    "description": "The profile.core or profile.team document, or null when the context has none yet (SPEC §4.4)."
+   },
+   "profile_type": {
+    "enum": [
+     "core",
+     "team",
+     "none"
+    ]
+   }
+  },
+  "required": [
+   "profile_type",
+   "profile"
+  ],
+  "type": "object"
+ },
+ "profile_update_input": {
+  "properties": {
+   "namespace": {
+    "description": "core, team, or an extension namespace. Default: the context's profile type.",
+    "type": "string"
+   },
+   "patch": {
+    "description": "An RFC 7396 JSON Merge Patch (SPEC §4.3).",
+    "type": "object"
+   }
+  },
+  "required": [
+   "patch"
+  ],
+  "type": "object"
+ },
+ "profile_update_output": {
+  "properties": {
+   "changed": {
+    "description": "JSON Pointers (RFC 6901) of the members the patch changed.",
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "namespace": {
+    "type": "string"
+   },
+   "updated": {
+    "description": "RFC 3339 date-time in UTC, with a Z offset.",
+    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+    "type": "string"
+   }
+  },
+  "required": [
+   "namespace",
+   "updated",
+   "changed"
+  ],
+  "type": "object"
+ },
+ "review_list_input": {
+  "properties": {
+   "cursor": {
+    "description": "Opaque pagination cursor from a previous result.",
+    "maxLength": 512,
+    "type": "string"
+   },
+   "limit": {
+    "default": 20,
+    "maximum": 100,
+    "minimum": 1,
+    "type": "integer"
+   },
+   "partition": {
+    "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+    "type": "string"
+   },
+   "state": {
+    "default": "proposed",
+    "enum": [
+     "proposed",
+     "rejected"
+    ]
+   }
+  },
+  "type": "object"
+ },
+ "review_list_output": {
+  "properties": {
+   "items": {
+    "items": {
+     "properties": {
+      "generated": {
+       "additionalProperties": false,
+       "properties": {
+        "at": {
+         "description": "RFC 3339 date-time in UTC, with a Z offset.",
+         "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+         "type": "string"
+        },
+        "by": {
+         "description": "A typed principal id (SPEC §1.3): human:, agent:, org: or service:, then a local id.",
+         "pattern": "^(human|agent|org|service):[A-Za-z0-9._@+/-]{1,128}$",
+         "type": "string"
+        }
+       },
+       "required": [
+        "by",
+        "at"
+       ],
+       "type": "object"
+      },
+      "note": {
+       "type": "string"
+      },
+      "partition": {
+       "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+       "type": "string"
+      },
+      "path": {
+       "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+       "maxLength": 255,
+       "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+       "type": "string"
+      },
+      "revision": {
+       "type": "string"
+      },
+      "state": {
+       "enum": [
+        "proposed",
+        "rejected"
+       ]
+      },
+      "target_exists": {
+       "type": "boolean"
+      },
+      "title": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "path",
+      "revision",
+      "title",
+      "state",
+      "generated",
+      "target_exists"
+     ],
+     "type": "object"
+    },
+    "type": "array"
+   },
+   "next_cursor": {
+    "description": "Opaque pagination cursor from a previous result.",
+    "maxLength": 512,
+    "type": "string"
+   }
+  },
+  "required": [
+   "items"
+  ],
+  "type": "object"
+ },
+ "review_resolve_input": {
+  "properties": {
+   "note": {
+    "maxLength": 2000,
+    "type": "string"
+   },
+   "path": {
+    "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+    "maxLength": 255,
+    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+    "type": "string"
+   },
+   "revision": {
+    "type": "string"
+   },
+   "verb": {
+    "description": "approve or reject, or a namespaced verb the server documents (SPEC §5.4).",
+    "pattern": "^(approve|reject|[a-z][a-z0-9-]*:[a-z][a-z0-9_-]*)$",
+    "type": "string"
+   }
+  },
+  "required": [
+   "path",
+   "revision",
+   "verb"
+  ],
+  "type": "object"
+ },
+ "review_resolve_output": {
+  "properties": {
+   "path": {
+    "description": "A page path (SPEC §5.1): segments of [A-Za-z0-9._-] separated by /, no segment starting with a dot, 255 characters at most.",
+    "maxLength": 255,
+    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63})*$",
+    "type": "string"
+   },
+   "revision": {
+    "type": "string"
+   },
+   "state": {
+    "enum": [
+     "approved",
+     "rejected",
+     "proposed"
+    ]
+   },
+   "updated": {
+    "description": "RFC 3339 date-time in UTC, with a Z offset.",
+    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+    "type": "string"
+   }
+  },
+  "required": [
+   "path",
+   "revision",
+   "state"
+  ],
+  "type": "object"
+ }
+}
