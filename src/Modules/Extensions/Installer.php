@@ -23,7 +23,7 @@ use WP_Error;
  * - The archive holds tomatio-extension.json at its top and exactly the
  *   files it lists, each matching its SHA-256 (decision 4). The first
  *   install pins the extension's source; a later archive with the same
- *   id from another source is refused. The bundled ids (TíoDay, Magic Backlog)
+ *   id from another source is refused. The bundled ids (TíoDay, Magic Backlog, the home views)
  *   are pinned to the plugin.
  * - A newer release replaces the installed one and reaches every page
  *   bound to it at once (decision 3); the earlier releases are kept.
@@ -33,7 +33,7 @@ use WP_Error;
 final class Installer {
 
 	/** The bundled packages: their ids are pinned to the plugin. */
-	public const BUNDLED = [ TioDayDefault::PACKAGE, 'backlog' ];
+	public const BUNDLED = [ TioDayDefault::PACKAGE, 'backlog', ...HomeViews::BUNDLED ];
 
 	/**
 	 * Read a zip into path => bytes, within the HTML page limits.

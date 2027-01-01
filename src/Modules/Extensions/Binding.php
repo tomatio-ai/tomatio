@@ -137,7 +137,7 @@ final class Binding {
 	}
 
 	private static function extensionName( string $id ): string {
-		foreach ( [ 'tioday', 'backlog' ] as $folder ) {
+		foreach ( Installer::BUNDLED as $folder ) {
 			$package = Package::bundled( $folder );
 			if ( $package instanceof Package && $package->id() === $id ) {
 				return $package->name();

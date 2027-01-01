@@ -7,7 +7,9 @@
 		"name": "TomaTío",
 		"url": "https://tomatio.ai"
 	},
-	"source": {},
+	"source": {
+		"bundled": true
+	},
 	"entry": "index.html",
 	"files": [
 		{

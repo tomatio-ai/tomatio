@@ -5,10 +5,16 @@ classic overview cards. The home page lists every home view the brain has a page
 "Classic", and remembers each person's choice in their browser. Without JavaScript the classic
 cards are what shows.
 
-Two ship as examples, both one file with no libraries:
+Two come with the plugin, each one file with no libraries:
 
 * `warehouse/`: the brain as a warehouse. A ring per day, an aisle per scope, a crate per memory.
+  It is the view shown first.
 * `palace/`: the brain as a house. A room per scope, a lantern per memory.
+
+Their pages are made the first time someone who manages the brain, and has an agent, opens the
+home page. A manager takes one off the home page by turning its extension off (Extensions); a
+page that was deleted is not made again. Any other home view is installed from an archive like
+any extension, and a manager makes its page.
 
 ## What makes an extension a home view
 
@@ -23,6 +29,8 @@ In `tomatio-extension.json`:
 * The store needs at least one collection, or the page gets no `tomatio.store`. A personal
   `prefs` collection is enough, and is a good place for the person's own settings.
 * Nothing else is needed: no hosts to connect to, no scripts from elsewhere.
+* Copy `warehouse/` or `palace/` as a start, with your own `id` and without
+  `"source": {"bundled": true}`, which is for the packages inside the plugin.
 
 The install screen tells the manager that the extension offers a home view and what it reads.
 

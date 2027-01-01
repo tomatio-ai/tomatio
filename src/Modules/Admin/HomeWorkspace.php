@@ -137,6 +137,10 @@ final class HomeWorkspace {
 			if (\AgentBrain\Modules\Extensions\TurnedOff::pageOff($id)) {
 				continue;
 			}
+			// A home view is reached from the switch at the top, by those who get one; it is not one of the brain's pages.
+			if (HomeViews::is($id)) {
+				continue;
+			}
 			$item = self::item($post, $public[$id] ?? '');
 			if ($owner === $userId) {
 				$pinned[] = $item;
