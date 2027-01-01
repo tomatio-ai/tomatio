@@ -1,0 +1,35 @@
+{
+	"contract": 1,
+	"id": "tomatio.palace",
+	"name": "Memory palace",
+	"version": "0.1.0",
+	"publisher": {
+		"name": "TomaTío",
+		"url": "https://tomatio.ai"
+	},
+	"source": {},
+	"entry": "index.html",
+	"files": [
+		{
+			"path": "index.html",
+			"sha256": "fff4e6c16576de2dee23c910b1e4ebc58bb073db578a2b7e491d91906a750bc4"
+		}
+	],
+	"capabilities": {
+		"sandbox": [
+			"allow-popups",
+			"allow-popups-to-escape-sandbox"
+		],
+		"connect_hosts": [],
+		"script_hosts": []
+	},
+	"store": {
+		"collections": {
+			"prefs": "personal"
+		}
+	},
+	"binding": {
+		"per": "brain",
+		"home": true
+	}
+}

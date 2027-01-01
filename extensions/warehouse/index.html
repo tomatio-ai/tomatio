@@ -1,0 +1,831 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Memory warehouse</title>
+<style>
+  /* Memory warehouse: a home view. The brain's overview feed drawn as a place you walk through.
+     Night by default, day when the person's system is in light mode; the data wears the brain's accent. */
+  :root { color-scheme: dark; --accent: var(--ab-accent-dark, #4ade80); --on: #05070c; --alert: #f08a9a; --ink: #e6eef5; --dim: #8b9bb0; --glass: rgba(9, 14, 22, .72); --edge: rgba(150, 180, 210, .22); --ground: #05070c; --track: rgba(150, 180, 210, .16); }
+  @media (prefers-color-scheme: light) {
+    :root { color-scheme: light; --accent: var(--ab-accent-ink, #15803d); --on: #fff; --alert: #b4364a; --ink: #16202b; --dim: #55657a; --glass: rgba(255, 255, 255, .78); --edge: rgba(40, 60, 90, .2); --ground: #eef2f7; --track: rgba(40, 60, 90, .13); }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; overflow: hidden; background: var(--ground); color: var(--ink); }
+  body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  .mono, .kick, #nav button, #readout, .tag, #hint, #tip { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: grab; outline: none; }
+  canvas.drag { cursor: grabbing; } canvas.hit { cursor: pointer; }
+  /* A faint scan texture over the scene, under the controls. */
+  #scan { position: fixed; inset: 0; pointer-events: none; background: repeating-linear-gradient(to bottom, rgba(255,255,255,.022) 0 1px, transparent 1px 3px); mix-blend-mode: screen; }
+  #vig { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,.55) 100%); }
+
+  #top { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 16px; pointer-events: none; }
+  #brain { font-weight: 650; font-size: 15px; letter-spacing: .01em; }
+  .kick { display: block; font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
+  .kick i { display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); animation: beat 2.4s ease-in-out infinite; }
+  @keyframes beat { 50% { opacity: .35; } }
+  #readout { font-size: 11px; color: var(--dim); text-align: right; letter-spacing: .06em; }
+  #readout b { color: var(--ink); font-weight: 600; }
+
+  #panel { position: fixed; right: 16px; top: 64px; width: min(300px, calc(100vw - 32px)); max-height: calc(100vh - 150px); overflow: auto; padding: 16px; background: var(--glass); border: 1px solid var(--edge); border-radius: 4px;
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: opacity .25s, transform .25s; }
+  /* Corner brackets. */
+  #panel::before, #panel::after { content: ""; position: absolute; width: 12px; height: 12px; border: 2px solid var(--accent); pointer-events: none; }
+  #panel::before { left: -1px; top: -1px; border-right: 0; border-bottom: 0; } #panel::after { right: -1px; bottom: -1px; border-left: 0; border-top: 0; }
+  #panel.swap { opacity: 0; transform: translateY(6px); }
+  #panel h1 { margin: 2px 0 0; font-size: 19px; font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
+  .big { display: flex; align-items: baseline; gap: 10px; margin: 10px 0 12px; }
+  .big b { font-size: 40px; line-height: 1; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--accent); text-shadow: 0 0 24px color-mix(in srgb, var(--accent) 55%, transparent); }
+  .big span { font-size: 12.5px; color: var(--dim); }
+  .row { display: grid; grid-template-columns: minmax(0, 7.5em) 1fr auto; align-items: center; gap: 10px; margin: 7px 0; font-size: 13px; }
+  .row .tr { height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; }
+  .row .tr i { display: block; height: 100%; background: var(--accent); border-radius: 0 3px 3px 0; transition: width .6s cubic-bezier(.2, .8, .2, 1); }
+  .row .v { font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
+  button.row { width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+  button.row:hover .l { color: var(--accent); }
+  .sub { margin: 14px 0 4px; font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
+  ul.lines { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+  ul.lines li { padding: 5px 0; border-top: 1px solid var(--track); overflow-wrap: anywhere; }
+  ul.lines li.on { color: var(--accent); }
+  .tag { margin-left: 6px; font-size: 11px; color: var(--alert); white-space: nowrap; }
+  .note { margin: 10px 0 0; font-size: 12.5px; color: var(--dim); }
+  a.go { display: inline-block; margin-top: 14px; padding: 7px 12px; border: 1px solid var(--accent); border-radius: 3px; color: var(--accent); font-size: 13px; text-decoration: none; }
+  a.go:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+
+  #nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 6px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); overflow-x: auto; scrollbar-width: none; background: linear-gradient(to top, rgba(5, 7, 12, .9), transparent); }
+  #nav::-webkit-scrollbar { display: none; }
+  #nav button, #zoom button { flex: none; min-height: 34px; padding: 6px 12px; border: 1px solid var(--edge); border-radius: 3px; background: var(--glass); color: var(--dim); font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; white-space: nowrap; max-width: 15em; overflow: hidden; text-overflow: ellipsis; }
+  #nav button:hover, #zoom button:hover { color: var(--ink); }
+  #nav button[aria-pressed="true"] { color: var(--on); background: var(--accent); border-color: var(--accent); font-weight: 700; box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent); }
+  #nav .gap { flex: none; width: 1px; margin: 6px 4px; background: var(--edge); }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #zoom { position: fixed; left: 16px; bottom: 64px; display: flex; flex-direction: column; gap: 6px; }
+  #zoom button { width: 34px; padding: 0; font-size: 16px; letter-spacing: 0; } #zoom #motion { font-size: 10px; }
+  #hint { position: fixed; left: 0; right: 0; top: 18px; text-align: center; margin: 0; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); opacity: .8; pointer-events: none; transition: opacity 1s; }
+  #tip { position: fixed; z-index: 3; padding: 6px 9px; background: rgba(5, 8, 13, .94); border: 1px solid var(--accent); border-radius: 3px; font-size: 11.5px; pointer-events: none; white-space: nowrap; max-width: 80vw; overflow: hidden; text-overflow: ellipsis; }
+  #boot { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--dim); font-size: 13px; letter-spacing: .12em; text-transform: uppercase; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  @media (max-width: 640px) {
+    #panel { left: 12px; right: 12px; top: auto; bottom: 62px; width: auto; max-height: 36vh; padding: 10px 14px; }
+    .row { margin: 4px 0; } .sub { margin-top: 8px; } a.go { margin-top: 8px; } .note { display: none; }
+    #panel h1 { font-size: 16px; } .big { margin: 6px 0 8px; } .big b { font-size: 30px; }
+    #zoom button[data-z], #hint, #readout { display: none; } #zoom { left: auto; right: 12px; top: 12px; bottom: auto; }
+    #panel.home .row, #panel.home .note { display: none; }
+  }
+  @media (prefers-color-scheme: light) {
+    #scan { display: none; } #vig { background: radial-gradient(ellipse at 50% 45%, transparent 60%, rgba(120, 140, 170, .28) 100%); }
+    .big b { text-shadow: none; } #nav { background: linear-gradient(to top, rgba(238, 242, 247, .92), transparent); }
+    #tip { background: rgba(255, 255, 255, .96); }
+  }
+  @media (prefers-reduced-motion: reduce) { .kick i { animation: none; } #panel, .row .tr i { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="The memory warehouse, a picture of the brain. The same numbers are in the panel and the station buttons."></canvas>
+<div id="scan"></div><div id="vig"></div>
+<div id="top">
+  <div><span class="kick"><i></i>Memory warehouse</span><span id="brain"></span></div>
+  <div id="readout"></div>
+</div>
+<aside id="panel" aria-live="polite" hidden></aside>
+<div id="zoom" hidden><button type="button" id="motion"></button><button type="button" data-z="-1" aria-label="Move closer">+</button><button type="button" data-z="1" aria-label="Move back">−</button></div>
+<p id="hint" hidden>Drag to look around · pick a stack · arrow keys to walk</p>
+<nav id="nav" aria-label="Stations" hidden></nav>
+<div id="tip" role="tooltip" hidden></div>
+<div id="boot">Opening the warehouse…</div>
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var canvas = $('c'), ctx = canvas.getContext && canvas.getContext('2d');
+  var boot = $('boot'), panel = $('panel'), nav = $('nav'), tip = $('tip');
+  // Calm: nothing moves by itself. From the system setting, or the person's own switch.
+  var CALM = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var TAU = Math.PI * 2;
+
+  function fail(text) { boot.textContent = text; boot.hidden = false; }
+  if (!ctx) { return fail('This browser cannot draw the warehouse. Use the classic view.'); }
+
+  // ---------------------------------------------------------------- data
+  // The overview feed (HomeOverview::docs): one document per part, by key.
+  function load() {
+    var store = window.tomatio && window.tomatio.store;
+    if (!store) { return Promise.reject(new Error('no store')); }
+    return store.list('overview').then(function (docs) {
+      var by = {};
+      (docs || []).forEach(function (d) { by[d.key] = d.value || {}; });
+      return by;
+    });
+  }
+
+  var num = function (v) { return typeof v === 'number' && isFinite(v) && v > 0 ? Math.round(v) : 0; };
+  var str = function (v) { return typeof v === 'string' ? v : ''; };
+  var list = function (v) { return Array.isArray(v) ? v : []; };
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function dayLabel(date) { var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(date); return m ? Number(m[3]) + ' ' + MONTHS[Number(m[2]) - 1] : date; }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+
+  // The world: rings are days (today on the rim), spokes are scopes, a stack is
+  // the memories one scope saved on one day. Stations sit outside the rim.
+  var R0 = 3.4, DR = 0.86, HMAX = 6.2, MAX_AISLES = 10;
+  var W = { ready: false };
+
+  function build(by) {
+    var mem = by.memories || null, days = mem ? list(mem.days) : [];
+    var dates = days.map(function (d) { return str(d.date); });
+    var n = dates.length || 14;
+    var scopes = list(by.scopes && by.scopes.list).filter(function (s) { return s && typeof s === 'object'; });
+    var detailed = scopes.some(function (s) { return list(s.days).length === n; });
+    var aisles = [];
+    if (detailed) {
+      scopes.slice(0, MAX_AISLES).forEach(function (s) {
+        var d = list(s.days).length === n ? s.days.map(num) : dates.map(function () { return 0; });
+        aisles.push({ name: str(s.name) || 'Scope', total: num(s.memories), docs: num(s.documents), days: d });
+      });
+    } else if (mem) {
+      // Someone who sees brain-wide totals only: one aisle for the whole brain.
+      aisles.push({ name: 'All scopes', total: num(mem.total), docs: scopes.reduce(function (a, s) { return a + num(s.documents); }, 0), days: days.map(function (d) { return num(d.count); }), whole: true });
+    }
+    var peak = 1;
+    aisles.forEach(function (a, i) {
+      a.id = 'a' + i; a.kind = 'aisle'; a.angle = -Math.PI / 2 + i / Math.max(1, aisles.length) * TAU;
+      a.h = a.days.map(function () { return 0; }); a.dim = 1;
+      a.days.forEach(function (c) { peak = Math.max(peak, c); });
+    });
+
+    var stations = [];
+    function station(id, title, total, cols, extra) {
+      var s = { id: id, kind: 'station', title: title, total: total, cols: cols.map(function (c) { return { label: c[0], count: num(c[1]), h: 0 }; }) };
+      for (var k in extra) { s[k] = extra[k]; }
+      stations.push(s);
+    }
+    var t = by.tasks, b = by.backlog, d = by.documents;
+    if (t) {
+      station('tasks', 'Your open tasks', num(t.open), [['Only a person', t.human], ['AI, after your go', t.go], ['AI, now', t.ai], ['Not said', t.unsaid]], {
+        url: str(t.url), link: 'Open TíoDay',
+        flight: list(t.flight).slice(0, 14).map(function (f, i) { return { title: str(f.title), quiet: num(f.quiet), seed: i * 2.399 }; }),
+        more: Math.max(0, list(t.flight).length - 14)
+      });
+    }
+    if (b) {
+      station('backlog', 'Backlog', num(b.inbox) + num(b.now) + num(b.next) + num(b.later), [['Inbox', b.inbox], ['Now', b.now], ['Next', b.next], ['Later', b.later]], {
+        url: str(b.url), link: 'Open the backlog',
+        plan: list(b.plan).slice(0, 4).map(function (r) { return { version: str(r.version), title: str(r.title), items: num(r.items) }; })
+      });
+    }
+    if (d) {
+      var stages = [['Outline', d.outline], ['Drafting', d.drafting], ['Revising', d.revising], ['Ready', d.ready], ['Assembled', d.assembled]];
+      station('documents', 'Documents by stage', stages.reduce(function (a, s) { return a + num(s[1]); }, 0), stages, {});
+    }
+    var rim = R0 + (n - 1) * DR + 1.3;
+    stations.forEach(function (s, i) {
+      // Between two aisles where that is possible, so a bridge never runs through a rack.
+      var slot = TAU / Math.max(1, aisles.length);
+      s.angle = Math.PI / 2 + i / stations.length * TAU;
+      if (aisles.length > 1) { s.angle = -Math.PI / 2 + (Math.round((s.angle + Math.PI / 2) / slot - 0.5) + 0.5) * slot; }
+      s.r = rim + 6.6; s.x = Math.cos(s.angle) * s.r; s.z = Math.sin(s.angle) * s.r;
+      s.peak = Math.max.apply(null, s.cols.map(function (c) { return c.count; }).concat([4]));
+    });
+
+    var old = W.ready ? W : null;
+    var next = {
+      ready: true, brain: str((by.brain || {}).name), dates: dates, n: n, mem: mem, total: mem ? num(mem.total) : 0,
+      aisles: aisles, stations: stations, peak: peak, unit: HMAX / Math.max(peak, 4), rim: rim, far: stations.length ? rim + 11 : rim + 3,
+      stops: [{ id: 'home', kind: 'home' }].concat(aisles, stations)
+    };
+    // A refresh keeps the heights on show and lets them move to the new counts.
+    if (old) {
+      next.aisles.forEach(function (a, i) { var o = old.aisles[i]; if (o && o.name === a.name && o.h.length === a.h.length) { a.h = o.h; a.dim = o.dim; } });
+      next.stations.forEach(function (s) { var o = old.stations.filter(function (x) { return x.id === s.id; })[0]; if (o) { s.cols.forEach(function (c, i) { if (o.cols[i]) { c.h = o.cols[i].h; } }); } });
+    }
+    W = next;
+  }
+
+  // -------------------------------------------------------------- camera
+  var cam = { x: 0, y: 1.5, z: 0, yaw: 0.6, pitch: 1.2, dist: 90 };
+  var goal = { x: 0, y: 1.5, z: 0, yaw: 0.6, pitch: 0.5, dist: 40 };
+  var view = { w: 1, h: 1, f: 1, dpr: 1, cx: 0, cy: 0, uw: 1, uh: 1 }, eye = [0, 0, 0], ax = [1, 0, 0], ay = [0, 1, 0], az = [0, 0, -1];
+  var NEAR = 0.6, FOV = 0.92;
+
+  // How far back the camera stands for a subject this wide and this tall to fit the free part of the screen.
+  function fit(halfW, halfH) {
+    var tv = Math.tan(FOV / 2);
+    return Math.max(halfW / (tv * view.uw / view.h), halfH / (tv * view.uh / view.h));
+  }
+  function aim() {
+    var cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
+    eye[0] = cam.x + cam.dist * cp * sy; eye[1] = cam.y + cam.dist * sp; eye[2] = cam.z + cam.dist * cp * cy;
+    az[0] = -cp * sy; az[1] = -sp; az[2] = -cp * cy;
+    ax[0] = cy; ax[1] = 0; ax[2] = -sy;
+    ay[0] = ax[1] * az[2] - ax[2] * az[1]; ay[1] = ax[2] * az[0] - ax[0] * az[2]; ay[2] = ax[0] * az[1] - ax[1] * az[0];
+    view.f = (view.h / 2) / Math.tan(FOV / 2);
+  }
+  // World to screen: [x, y, depth], or null behind the camera.
+  function P(x, y, z) {
+    var dx = x - eye[0], dy = y - eye[1], dz = z - eye[2];
+    var d = dx * az[0] + dy * az[1] + dz * az[2];
+    if (d < NEAR) { return null; }
+    var k = view.f / d;
+    return [view.cx + (dx * ax[0] + dy * ax[1] + dz * ax[2]) * k, view.cy - (dx * ay[0] + dy * ay[1] + dz * ay[2]) * k, d];
+  }
+
+  // ------------------------------------------------------------ the scene
+  // Night: light added on black. Day: ink laid on paper, overlaps darken.
+  var NIGHT = { day: false, blend: 'lighter', bg: ['#0d1626', '#070b13', '#04060a'], steel: [150, 185, 215], hi: [255, 255, 255], ink: [230, 238, 245], plate: [5, 8, 13], alert: [240, 138, 154], gain: 1 };
+  var DAY = { day: true, blend: 'multiply', bg: ['#ffffff', '#eef2f7', '#dfe6ef'], steel: [70, 95, 125], hi: [10, 20, 32], ink: [22, 32, 43], plate: [255, 255, 255], alert: [180, 54, 74], gain: 1.7 };
+  var T = NIGHT, accent = [74, 222, 128], alert = NIGHT.alert, steel = NIGHT.steel;
+  var light = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+  function readColors() {
+    T = light && light.matches ? DAY : NIGHT; alert = T.alert; steel = T.steel;
+    var probe = document.createElement('i');
+    probe.style.color = 'var(--accent)'; document.body.appendChild(probe);
+    var m = /(\d+)[, ]+(\d+)[, ]+(\d+)/.exec(getComputedStyle(probe).color || '');
+    document.body.removeChild(probe);
+    if (m) { accent = [Number(m[1]), Number(m[2]), Number(m[3])]; }
+  }
+  if (light) { (light.addEventListener ? light.addEventListener.bind(light, 'change') : light.addListener.bind(light))(function () { readColors(); dirty = true; }); }
+  // Ink on paper needs more of itself than light on black: T.gain.
+  function rgba(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + Math.max(0, Math.min(1, a * T.gain)).toFixed(3) + ')'; }
+
+  var picks = [], labels = [], now = 0, introAt = 0, sweep = 0;
+  var sel = { stop: 'home', day: -1, drone: -1 }, hover = null;
+
+  function line(a, b) { if (a && b) { ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); } }
+  function circle(cx, cy, cz, r, seg, from, to) {
+    var prev = null;
+    for (var i = 0; i <= seg; i++) {
+      var t = from + (to - from) * i / seg, p = P(cx + Math.cos(t) * r, cy, cz + Math.sin(t) * r);
+      if (p && prev) { ctx.moveTo(prev[0], prev[1]); ctx.lineTo(p[0], p[1]); }
+      prev = p;
+    }
+  }
+
+  // A crate stack: a box on the floor at (x, z), turned by rot, with n crates marked on its sides.
+  function box(o) {
+    var ux = Math.cos(o.rot), uz = Math.sin(o.rot), tx = -uz, tz = ux, hd = o.d / 2, hw = o.w / 2;
+    var base = [[-hd, -hw], [hd, -hw], [hd, hw], [-hd, hw]], lo = [], hi = [];
+    var minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9, depth = 0;
+    for (var i = 0; i < 4; i++) {
+      var wx = o.x + ux * base[i][0] + tx * base[i][1], wz = o.z + uz * base[i][0] + tz * base[i][1];
+      lo[i] = P(wx, o.y, wz); hi[i] = P(wx, o.y + o.h, wz);
+      if (!lo[i] || !hi[i]) { return; }
+      minx = Math.min(minx, lo[i][0], hi[i][0]); maxx = Math.max(maxx, lo[i][0], hi[i][0]);
+      miny = Math.min(miny, lo[i][1], hi[i][1]); maxy = Math.max(maxy, lo[i][1], hi[i][1]); depth += lo[i][2];
+    }
+    if (maxx < -40 || minx > view.w + 40 || maxy < -40 || miny > view.h + 40) { return; }
+    var c = o.color, a = o.alpha, normals = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    ctx.lineWidth = o.bold ? 1.6 : 1;
+    for (var s = 0; s < 4; s++) {
+      var j = (s + 1) % 4, nx = ux * normals[s][0] + tx * normals[s][1], nz = uz * normals[s][0] + tz * normals[s][1];
+      // The side between corners j and s faces the camera when its normal does.
+      var mx = o.x + nx * (s % 2 ? hd : hw), mz = o.z + nz * (s % 2 ? hd : hw);
+      if ((eye[0] - mx) * nx + (eye[2] - mz) * nz <= 0) { continue; }
+      ctx.beginPath(); ctx.moveTo(lo[j][0], lo[j][1]); ctx.lineTo(lo[s][0], lo[s][1]); ctx.lineTo(hi[s][0], hi[s][1]); ctx.lineTo(hi[j][0], hi[j][1]); ctx.closePath();
+      ctx.fillStyle = rgba(c, a * (s % 2 ? 0.2 : 0.13) + (o.glow || 0) * 0.12); ctx.fill();
+      ctx.strokeStyle = rgba(c, a * 0.85); ctx.stroke();
+      if (o.crates > 1 && Math.abs(hi[s][1] - lo[s][1]) / o.crates > 3.5) {
+        ctx.beginPath();
+        for (var k = 1; k < o.crates; k++) {
+          var f = k / o.crates;
+          ctx.moveTo(lo[j][0] + (hi[j][0] - lo[j][0]) * f, lo[j][1] + (hi[j][1] - lo[j][1]) * f);
+          ctx.lineTo(lo[s][0] + (hi[s][0] - lo[s][0]) * f, lo[s][1] + (hi[s][1] - lo[s][1]) * f);
+        }
+        ctx.strokeStyle = rgba(c, a * 0.32); ctx.stroke();
+      }
+    }
+    if (eye[1] > o.y + o.h) {
+      ctx.beginPath(); ctx.moveTo(hi[0][0], hi[0][1]);
+      for (var q = 1; q < 4; q++) { ctx.lineTo(hi[q][0], hi[q][1]); }
+      ctx.closePath(); ctx.fillStyle = rgba(c, a * 0.42 + (o.glow || 0) * 0.3); ctx.fill();
+      ctx.strokeStyle = rgba(o.bold ? T.hi : c, a); ctx.stroke();
+    }
+    if (o.pick) { picks.push({ x0: minx - 3, y0: miny - 3, x1: maxx + 3, y1: maxy + 3, z: depth / 4, ref: o.pick }); }
+  }
+
+  function text(x, y, z, value, o) {
+    var p = P(x, y, z);
+    if (p) { labels.push({ x: p[0] + (o.dx || 0), y: p[1] + (o.dy || 0), z: p[2], t: value, o: o }); }
+  }
+  function drawLabels() {
+    labels.sort(function (a, b) { return b.z - a.z; });
+    labels.forEach(function (l) {
+      var o = l.o, size = o.size || 11;
+      ctx.font = (o.bold ? '700 ' : '500 ') + size + 'px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.textAlign = o.align || 'center'; ctx.textBaseline = 'middle';
+      var w = ctx.measureText(l.t).width, x0 = ctx.textAlign === 'center' ? l.x - w / 2 : l.x;
+      if (o.plate) { ctx.fillStyle = 'rgba(' + T.plate.join(',') + ',' + (0.78 * (o.alpha || 1)).toFixed(3) + ')'; ctx.fillRect(x0 - 5, l.y - size / 2 - 4, w + 10, size + 8); }
+      ctx.fillStyle = rgba(o.color || T.ink, (o.alpha === undefined ? 1 : o.alpha) / T.gain + (T.day ? 0.45 : 0)); ctx.fillText(l.t, l.x, l.y);
+    });
+  }
+
+  function floor(intro) {
+    var n = W.n, i;
+    // Light pooled on the floor under the racks.
+    var c0 = P(0, 0, 0), edge = P(ax[0] * W.rim, 0, ax[2] * W.rim);
+    if (c0 && edge) {
+      var rad = Math.abs(edge[0] - c0[0]), pool = ctx.createRadialGradient(c0[0], c0[1], 0, c0[0], c0[1], rad);
+      pool.addColorStop(0, rgba(accent, 0.2 * intro)); pool.addColorStop(0.5, rgba(accent, 0.06 * intro)); pool.addColorStop(1, rgba(accent, 0));
+      ctx.save(); ctx.translate(c0[0], c0[1]); ctx.scale(1, Math.max(0.05, Math.sin(cam.pitch))); ctx.translate(-c0[0], -c0[1]);
+      ctx.fillStyle = pool; ctx.beginPath(); ctx.arc(c0[0], c0[1], rad, 0, TAU); ctx.fill(); ctx.restore();
+    }
+    ctx.lineWidth = 1;
+    // Far rings: the yard around the warehouse.
+    ctx.beginPath();
+    for (i = 1; i <= 4; i++) { circle(0, 0, 0, W.rim + i * 5, 96, 0, TAU); }
+    ctx.strokeStyle = rgba(steel, 0.05 * intro); ctx.stroke();
+    // One ring per day, drawn outward as the place opens.
+    for (i = 0; i < n; i++) {
+      var show = Math.max(0, Math.min(1, intro * (n + 4) - i));
+      if (show <= 0) { break; }
+      var today = i === n - 1, picked = sel.day === i && current().kind === 'aisle';
+      ctx.beginPath(); circle(0, 0, 0, R0 + i * DR, 90, 0, TAU * show);
+      ctx.strokeStyle = today ? rgba(accent, 0.5 + 0.15 * Math.sin(now * 2)) : picked ? rgba(T.hi, 0.4) : rgba(steel, 0.1 + (i % 7 === n % 7 ? 0.06 : 0));
+      ctx.lineWidth = today || picked ? 1.5 : 1; ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+    ctx.beginPath(); circle(0, 0, 0, W.rim, 120, 0, TAU);
+    ctx.strokeStyle = rgba(steel, 0.32 * intro); ctx.stroke();
+    // Ticks on the rim.
+    ctx.beginPath();
+    for (i = 0; i < 72; i++) {
+      var t = i / 72 * TAU, r1 = W.rim + (i % 6 ? 0.25 : 0.6);
+      line(P(Math.cos(t) * W.rim, 0, Math.sin(t) * W.rim), P(Math.cos(t) * r1, 0, Math.sin(t) * r1));
+    }
+    ctx.strokeStyle = rgba(steel, 0.3 * intro); ctx.stroke();
+    // The sweep: a beam that circles the floor. Stacks light up as it passes.
+    if (!CALM) {
+      for (i = 0; i < 14; i++) {
+        var a = sweep - i * 0.022;
+        ctx.beginPath(); line(P(Math.cos(a) * (R0 - 0.8), 0.02, Math.sin(a) * (R0 - 0.8)), P(Math.cos(a) * W.rim, 0.02, Math.sin(a) * W.rim));
+        ctx.strokeStyle = rgba(accent, 0.2 * (1 - i / 14) * intro); ctx.stroke();
+      }
+    }
+  }
+
+  function core(intro) {
+    var pulse = CALM ? 0.5 : 0.5 + 0.5 * Math.sin(now * 1.7), i;
+    // Three rings turning round each other: the brain's core.
+    for (i = 0; i < 3; i++) {
+      var spin = (CALM ? 0.4 : now * (0.5 + i * 0.23)) + i * 2.1, tilt = 0.5 + i * 0.75, r = 1.55 - i * 0.18, prev = null;
+      ctx.beginPath();
+      for (var s = 0; s <= 48; s++) {
+        var t = s / 48 * TAU, x = Math.cos(t) * r, y = Math.sin(t) * r;
+        var y2 = y * Math.cos(tilt), z2 = y * Math.sin(tilt);
+        var p = P(x * Math.cos(spin) + z2 * Math.sin(spin), 2.6 + y2, -x * Math.sin(spin) + z2 * Math.cos(spin));
+        if (p && prev) { ctx.moveTo(prev[0], prev[1]); ctx.lineTo(p[0], p[1]); }
+        prev = p;
+      }
+      ctx.strokeStyle = rgba(accent, (0.75 - i * 0.18) * intro); ctx.lineWidth = 1.4; ctx.stroke();
+    }
+    var c = P(0, 2.6, 0);
+    if (c) {
+      var size = view.f / c[2] * (0.55 + 0.12 * pulse), g = ctx.createRadialGradient(c[0], c[1], 0, c[0], c[1], size * 3.2);
+      g.addColorStop(0, rgba(T.day ? accent : T.hi, 0.95 * intro)); g.addColorStop(0.18, rgba(accent, (T.day ? 0.4 : 0.75) * intro)); g.addColorStop(1, rgba(accent, 0));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c[0], c[1], size * 3.2, 0, TAU); ctx.fill();
+    }
+    // The shaft above and the pad below.
+    var top = P(0, 12, 0), mid = P(0, 4.4, 0);
+    if (top && mid) {
+      var beam = ctx.createLinearGradient(mid[0], mid[1], top[0], top[1]);
+      beam.addColorStop(0, rgba(accent, 0.5 * intro)); beam.addColorStop(1, rgba(accent, 0));
+      ctx.beginPath(); ctx.moveTo(mid[0], mid[1]); ctx.lineTo(top[0], top[1]); ctx.strokeStyle = beam; ctx.lineWidth = 2; ctx.stroke();
+    }
+    ctx.beginPath(); circle(0, 0, 0, R0 - 1.1, 48, 0, TAU); circle(0, 0, 0, R0 - 1.5, 48, 0, TAU);
+    ctx.strokeStyle = rgba(accent, 0.45 * intro); ctx.lineWidth = 1; ctx.stroke();
+    if (W.mem && current().kind !== 'station') {
+      text(0, 8.2, 0, String(Math.round(W.total * Math.min(1, intro * 1.3))), { size: 24, bold: true, color: accent, alpha: intro });
+      text(0, 8.2, 0, 'MEMORIES · ' + W.n + ' DAYS', { size: 10, dy: 20, color: steel, alpha: 0.9 * intro });
+    }
+  }
+
+  var items = [];
+  function stacks(intro) {
+    var here = current(), slot = TAU * R0 / Math.max(1, W.aisles.length);
+    var width = Math.min(1.2, slot * 0.6);
+    W.aisles.forEach(function (a, ai) {
+      var ux = Math.cos(a.angle), uz = Math.sin(a.angle), mine = here === a;
+      var want = here.kind === 'aisle' ? (mine ? 1 : 0.13) : here.kind === 'station' ? 0.5 : 1;
+      a.dim += (want - a.dim) * ease;
+      // The aisle's floor strip.
+      ctx.beginPath(); line(P(ux * (R0 - 0.6), 0, uz * (R0 - 0.6)), P(ux * W.rim, 0, uz * W.rim));
+      ctx.strokeStyle = rgba(mine ? accent : steel, (mine ? 0.7 : 0.22) * intro * Math.max(a.dim, 0.3)); ctx.lineWidth = 1; ctx.stroke();
+      // The rack the stacks stand in: a rail each side, a post at every slot.
+      if (a.dim > 0.4) {
+        var top = W.peak * W.unit + 0.5, side = width / 2 + 0.12, tx = -uz, tz = ux, r0 = R0 - DR / 2, r1 = R0 + (W.n - 0.5) * DR;
+        ctx.beginPath();
+        [-side, side].forEach(function (o) {
+          line(P(ux * r0 + tx * o, top, uz * r0 + tz * o), P(ux * r1 + tx * o, top, uz * r1 + tz * o));
+          for (var pi = 0; pi <= W.n; pi += (mine ? 1 : 2)) { var pr = r0 + pi * DR; line(P(ux * pr + tx * o, 0, uz * pr + tz * o), P(ux * pr + tx * o, top, uz * pr + tz * o)); }
+        });
+        ctx.strokeStyle = rgba(steel, 0.13 * intro * a.dim); ctx.lineWidth = 1; ctx.stroke();
+      }
+      var near = Math.abs(((a.angle - sweep) % TAU + TAU + Math.PI) % TAU - Math.PI);
+      var lit = CALM ? 0 : Math.max(0, 1 - near / 0.45);
+      a.days.forEach(function (count, di) {
+        var r = R0 + di * DR, delay = di / W.n * 0.55, rise = Math.max(0, Math.min(1, (intro - delay) / 0.45));
+        var target = count * W.unit * rise;
+        a.h[di] += (target - a.h[di]) * ease;
+        var x = ux * r, z = uz * r, chosen = mine && sel.day === di, hot = hover && hover.aisle === ai && hover.day === di;
+        if (count === 0) {
+          // An empty slot keeps its mark on the floor.
+          var e = 0.16;
+          ctx.beginPath(); line(P(x - e, 0, z), P(x + e, 0, z)); line(P(x, 0, z - e), P(x, 0, z + e));
+          ctx.strokeStyle = rgba(chosen ? T.hi : steel, (chosen ? 0.9 : 0.35) * a.dim * intro); ctx.stroke();
+        }
+        items.push({ depth: depthOf(x, a.h[di] / 2, z), draw: function () {
+          if (a.h[di] > 0.01) {
+            box({ x: x, y: 0, z: z, rot: a.angle, w: width, d: 0.56, h: a.h[di], crates: count, color: accent, alpha: a.dim * (di === W.n - 1 ? 1 : 0.8), glow: lit * 0.8 + (chosen || hot ? 1 : 0), bold: chosen || hot, pick: { aisle: ai, day: di } });
+          } else if (mine) {
+            var p = P(x, 0, z); if (p) { picks.push({ x0: p[0] - 9, y0: p[1] - 9, x1: p[0] + 9, y1: p[1] + 9, z: p[2], ref: { aisle: ai, day: di } }); }
+          }
+        } });
+        if (mine && a.dim > 0.6) {
+          if (count > 0) { text(x, a.h[di] + 0.1, z, String(count), { size: chosen ? 14 : 11, bold: true, dy: -10, color: chosen ? T.hi : accent, alpha: rise }); }
+          var day = W.dates[di] || '';
+          text(x, 0, z, chosen ? dayLabel(day) : String(Number(day.slice(8)) || ''), { size: 10, dy: 13, color: chosen ? T.hi : steel, alpha: chosen ? 1 : 0.8, plate: chosen });
+        }
+      });
+      if (here.kind !== 'aisle') {
+        var lr = W.rim + 1.1;
+        text(ux * lr, 0, uz * lr, clip(a.name, 20).toUpperCase() + '  ' + a.total, { size: 11, color: T.ink, alpha: 0.95 * intro * a.dim, plate: true });
+      }
+    });
+  }
+
+  function stationsDraw(intro) {
+    var here = current();
+    W.stations.forEach(function (s) {
+      var ux = Math.cos(s.angle), uz = Math.sin(s.angle), tx = -uz, tz = ux, mine = here === s, k = mine ? 1 : here.kind === 'home' ? 0.85 : 0.35, i;
+      // The bridge from the rim, and the pad.
+      ctx.beginPath();
+      line(P(ux * W.rim, 0, uz * W.rim), P(ux * (s.r - 3.6), 0, uz * (s.r - 3.6)));
+      for (i = 0; i < 6; i++) {
+        var a0 = s.angle + i / 6 * TAU, a1 = s.angle + (i + 1) / 6 * TAU;
+        line(P(s.x + Math.cos(a0) * 3.6, 0, s.z + Math.sin(a0) * 3.6), P(s.x + Math.cos(a1) * 3.6, 0, s.z + Math.sin(a1) * 3.6));
+      }
+      ctx.strokeStyle = rgba(mine ? accent : steel, (mine ? 0.8 : 0.38) * intro * k); ctx.lineWidth = 1; ctx.stroke();
+      ctx.beginPath(); circle(s.x, 0, s.z, 2.9, 40, 0, TAU); ctx.strokeStyle = rgba(steel, 0.14 * intro * k); ctx.stroke();
+      if (!CALM) {
+        for (i = 0; i < 3; i++) {
+          var run = W.rim + ((now * 1.6 + i * 1.1) % 3.3) / 3.3 * (s.r - 3.6 - W.rim), dot = P(ux * run, 0.03, uz * run);
+          if (dot) { ctx.fillStyle = rgba(accent, 0.8 * intro * k); ctx.fillRect(dot[0] - 1.5, dot[1] - 1.5, 3, 3); }
+        }
+      }
+
+      var span = 1.45, unit = 4.2 / s.peak;
+      s.cols.forEach(function (c, ci) {
+        var off = ((s.cols.length - 1) / 2 - ci) * span, x = s.x + tx * off, z = s.z + tz * off;
+        c.h += (c.count * unit * Math.min(1, intro * 1.4) - c.h) * ease;
+        var hot = hover && hover.station === s.id && hover.col === ci;
+        items.push({ depth: depthOf(x, c.h / 2, z), draw: function () {
+          if (c.h > 0.01) {
+            box({ x: x, y: 0, z: z, rot: s.angle, w: 0.95, d: 0.95, h: c.h, crates: c.count <= 14 ? c.count : 0, color: accent, alpha: k, glow: hot ? 1 : 0, bold: hot, pick: { station: s.id, col: ci } });
+          } else {
+            var e = 0.42; ctx.beginPath();
+            line(P(x - e, 0, z - e), P(x + e, 0, z - e)); line(P(x + e, 0, z - e), P(x + e, 0, z + e)); line(P(x + e, 0, z + e), P(x - e, 0, z + e)); line(P(x - e, 0, z + e), P(x - e, 0, z - e));
+            ctx.strokeStyle = rgba(steel, 0.3 * k * intro); ctx.lineWidth = 1; ctx.stroke();
+          }
+        } });
+        if (mine) {
+          text(x, c.h + 0.1, z, String(c.count), { size: 12, bold: true, dy: -10, color: accent });
+          text(x + ux * 0.9, 0, z + uz * 0.9, c.label.toUpperCase(), { size: 9.5, dy: 12 + (ci % 2) * 13, color: steel, alpha: 0.95 });
+        }
+      });
+      if (!mine) {
+        text(s.x, 0, s.z, s.title.toUpperCase() + '  ' + s.total, { size: 11, dy: 26, color: T.ink, alpha: 0.95 * intro * Math.max(k, 0.5), plate: true });
+      }
+
+      // Work in flight circles the tasks pad; work that went quiet hangs still, in the alert colour.
+      (s.flight || []).forEach(function (f, fi) {
+        var quiet = f.quiet >= 3, speed = quiet || CALM ? 0 : 0.35 + (fi % 4) * 0.07, rad = 2.3 + (fi % 5) * 0.4, high = 3.4 + (fi % 3) * 0.8;
+        var pos = function (t) { var a = f.seed + t * speed; return [s.x + Math.cos(a) * rad, high + Math.sin(t * 1.3 + f.seed) * 0.18, s.z + Math.sin(a) * rad]; };
+        var at = pos(now), p = P(at[0], at[1], at[2]);
+        if (!p) { return; }
+        items.push({ depth: p[2], draw: function () {
+          var c = quiet ? alert : accent, size = Math.max(4, view.f / p[2] * 0.22), chosen = mine && sel.drone === fi, j;
+          var halo = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], size * 4);
+          halo.addColorStop(0, rgba(c, 0.5 * k)); halo.addColorStop(1, rgba(c, 0));
+          ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(p[0], p[1], size * 4, 0, TAU); ctx.fill();
+          if (speed) {
+            ctx.beginPath(); var prev = p;
+            for (j = 1; j <= 10; j++) { var q = pos(now - j * 0.09), pq = P(q[0], q[1], q[2]); if (pq) { ctx.moveTo(prev[0], prev[1]); ctx.lineTo(pq[0], pq[1]); prev = pq; } }
+            ctx.strokeStyle = rgba(c, 0.35 * k); ctx.lineWidth = 1.2; ctx.stroke();
+          } else {
+            var ground = P(at[0], 0, at[2]);
+            if (ground) { ctx.beginPath(); ctx.setLineDash([2, 4]); ctx.moveTo(p[0], p[1]); ctx.lineTo(ground[0], ground[1]); ctx.strokeStyle = rgba(c, 0.4 * k); ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]); }
+          }
+          var blink = quiet && !CALM ? 0.55 + 0.45 * Math.sin(now * 4 + fi) : 1;
+          ctx.beginPath(); ctx.moveTo(p[0], p[1] - size); ctx.lineTo(p[0] + size, p[1]); ctx.lineTo(p[0], p[1] + size); ctx.lineTo(p[0] - size, p[1]); ctx.closePath();
+          ctx.fillStyle = rgba(c, 0.85 * k * blink); ctx.fill();
+          if (chosen || (hover && hover.station === s.id && hover.drone === fi)) { ctx.strokeStyle = rgba(T.hi, 1); ctx.lineWidth = 1.5; ctx.stroke(); }
+          picks.push({ x0: p[0] - size - 7, y0: p[1] - size - 7, x1: p[0] + size + 7, y1: p[1] + size + 7, z: p[2] - 1, ref: { station: s.id, drone: fi } });
+        } });
+      });
+
+      // Coming releases: gates on the bridge to the backlog.
+      (s.plan || []).forEach(function (r, ri) {
+        var gr = W.rim + 1.1 + ri * 0.95, gx = ux * gr, gz = uz * gr, w = 1.05, h = 1.7;
+        items.push({ depth: depthOf(gx, h / 2, gz), draw: function () {
+          var a = P(gx - tx * w, 0, gz - tz * w), b = P(gx - tx * w, h, gz - tz * w), c = P(gx + tx * w, h, gz + tz * w), d = P(gx + tx * w, 0, gz + tz * w);
+          if (!a || !b || !c || !d) { return; }
+          ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]);
+          ctx.strokeStyle = rgba(accent, (ri === 0 ? 0.95 : 0.5) * k * intro); ctx.lineWidth = ri === 0 ? 1.8 : 1; ctx.stroke();
+          picks.push({ x0: Math.min(a[0], d[0]) - 4, y0: Math.min(b[1], c[1]) - 4, x1: Math.max(a[0], d[0]) + 4, y1: Math.max(a[1], d[1]) + 4, z: depthOf(gx, h / 2, gz), ref: { station: s.id, gate: ri } });
+        } });
+        if (mine) { text(gx, h, gz, r.version + ' · ' + r.items, { size: 10, dy: -10, color: T.ink, plate: true }); }
+      });
+    });
+  }
+
+  // Dust in the light: depth for the eye, nothing counted.
+  var motes = [];
+  for (var mi = 0; mi < 90; mi++) { motes.push([Math.random() * TAU, Math.sqrt(Math.random()), Math.random() * 11, 0.1 + Math.random() * 0.25]); }
+  function dust(intro) {
+    ctx.fillStyle = rgba(steel, 0.5 * intro);
+    motes.forEach(function (m) {
+      var y = CALM ? m[2] : (m[2] + now * m[3]) % 11, r = m[1] * (W.rim + 6), p = P(Math.cos(m[0]) * r, y, Math.sin(m[0]) * r);
+      if (p) { var s = Math.max(0.6, Math.min(2.2, view.f / p[2] * 0.035)); ctx.globalAlpha = Math.min(1, 14 / p[2]) * (1 - y / 11); ctx.fillRect(p[0], p[1], s, s); }
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  function depthOf(x, y, z) { return (x - eye[0]) * az[0] + (y - eye[1]) * az[1] + (z - eye[2]) * az[2]; }
+  function clip(s, n) { return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+  function current() { return W.stops.filter(function (s) { return s.id === sel.stop; })[0] || W.stops[0]; }
+
+  // --------------------------------------------------------------- frame
+  var ease = 1, last = 0, seen = true, idleAt = 0, dirty = true;
+  function frame(ms) {
+    requestAnimationFrame(frame);
+    if (!W.ready || document.hidden || !seen) { last = ms; return; }
+    var dt = Math.min(0.05, (ms - last) / 1000 || 0.016); last = ms;
+    if (CALM) {
+      if (!dirty) { return; }
+      dirty = false; ease = 1; now = 0;
+    } else {
+      now = ms / 1000; ease = 1 - Math.exp(-dt * 5); sweep = now * 0.5;
+      if (sel.stop === 'home' && ms - idleAt > 2500 && !drag) { goal.yaw += dt * 0.045; }
+    }
+    var intro = CALM ? 1 : Math.min(1, (ms - introAt) / 2600);
+    intro = 1 - Math.pow(1 - intro, 3);
+
+    var k = CALM ? 1 : 1 - Math.exp(-dt * 3.2);
+    cam.x += (goal.x - cam.x) * k; cam.y += (goal.y - cam.y) * k; cam.z += (goal.z - cam.z) * k;
+    cam.pitch += (goal.pitch - cam.pitch) * k; cam.dist += (goal.dist - cam.dist) * k;
+    cam.yaw += (((goal.yaw - cam.yaw) % TAU + TAU + Math.PI) % TAU - Math.PI) * k;
+    aim();
+
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    var bg = ctx.createRadialGradient(view.cx, view.cy, 0, view.cx, view.cy, Math.max(view.w, view.h) * 0.8);
+    bg.addColorStop(0, T.bg[0]); bg.addColorStop(0.55, T.bg[1]); bg.addColorStop(1, T.bg[2]);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, view.w, view.h);
+
+    picks.length = 0; labels.length = 0; items.length = 0;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.globalCompositeOperation = T.blend;
+    floor(intro); dust(intro);
+    stacks(intro); stationsDraw(intro);
+    items.sort(function (a, b) { return b.depth - a.depth; });
+    for (var i = 0; i < items.length; i++) { items[i].draw(); }
+    core(intro);
+    ctx.globalCompositeOperation = 'source-over';
+    drawLabels();
+  }
+
+  function resize() {
+    view.dpr = Math.min(2, window.devicePixelRatio || 1);
+    view.w = Math.max(1, window.innerWidth); view.h = Math.max(1, window.innerHeight);
+    // The panel covers the right on a wide screen and the bottom on a narrow one.
+    var narrow = view.w < 641, right = narrow ? 0 : Math.min(330, view.w * 0.3), below = narrow ? view.h * 0.36 + 64 : 50;
+    view.uw = view.w - right; view.uh = view.h - below - 40; view.cx = view.uw / 2; view.cy = 40 + view.uh / 2;
+    canvas.width = Math.round(view.w * view.dpr); canvas.height = Math.round(view.h * view.dpr);
+    if (W.ready) { go(sel.stop, true); }
+    dirty = true;
+  }
+
+  // ---------------------------------------------------------- navigation
+  var zoom = 1;
+  function go(id, keep) {
+    var s = W.stops.filter(function (x) { return x.id === id; })[0] || W.stops[0];
+    var changed = sel.stop !== s.id;
+    sel.stop = s.id;
+    if (s.kind !== 'aisle') { sel.day = -1; }
+    if (s.kind !== 'station' || !keep) { if (changed) { sel.drone = -1; } }
+    if (!keep) { zoom = 1; }
+    if (s.kind === 'home') {
+      goal.x = 0; goal.z = 0; goal.y = 1.2; goal.pitch = 0.5; goal.dist = fit(W.far * 1.04, W.far * 0.62 + 2.5) * zoom;
+    } else if (s.kind === 'aisle') {
+      var mid = (R0 + W.rim) / 2 - 0.4;
+      goal.x = Math.cos(s.angle) * mid; goal.z = Math.sin(s.angle) * mid; goal.y = 2.2; goal.pitch = 0.3;
+      if (changed || !keep) { goal.yaw = -s.angle; }
+      goal.dist = fit((W.rim - R0) / 2 + 2.4, 4.6) * zoom;
+      if (sel.day < 0) { sel.day = W.n - 1; }
+    } else {
+      goal.x = s.x; goal.z = s.z; goal.y = 2.6; goal.pitch = 0.36;
+      if (changed || !keep) { goal.yaw = Math.PI / 2 - s.angle; }
+      goal.dist = fit(4.6, 5.2) * zoom;
+    }
+    idleAt = performance.now(); dirty = true;
+    if (changed || !keep) { paint(); }
+    [].forEach.call(nav.querySelectorAll('button'), function (b) {
+      var on = b.getAttribute('data-stop') === sel.stop; b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (on && changed && b.scrollIntoView) { b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: CALM ? 'auto' : 'smooth' }); }
+    });
+  }
+  function step(by) {
+    var i = W.stops.indexOf(current());
+    go(W.stops[(i + by + W.stops.length) % W.stops.length].id);
+  }
+  function pickDay(i) { sel.day = Math.max(0, Math.min(W.n - 1, i)); dirty = true; paint(true); }
+
+  // --------------------------------------------------------------- panel
+  function el(tag, cls, content) { var e = document.createElement(tag); if (cls) { e.className = cls; } if (content !== undefined) { e.textContent = content; } return e; }
+  function row(label, count, max, onclick) {
+    var r = el(onclick ? 'button' : 'div', 'row'), tr = el('span', 'tr'), bar = el('i');
+    if (onclick) { r.type = 'button'; r.addEventListener('click', onclick); }
+    bar.style.width = (count > 0 && max > 0 ? Math.max(2, Math.round(count / max * 100)) : 0) + '%';
+    if (max > 0) { tr.appendChild(bar); } else { tr.className = ''; } r.appendChild(el('span', 'l', label)); r.appendChild(tr); r.appendChild(el('span', 'v', String(count)));
+    return r;
+  }
+  function big(n, caption) { var b = el('div', 'big'); b.appendChild(el('b', '', String(n))); b.appendChild(el('span', '', caption)); return b; }
+
+  var painted = '';
+  function paint(quick) {
+    var s = current(), key = s.id;
+    var fill = function () {
+      panel.textContent = ''; panel.className = s.kind;
+      if (s.kind === 'home') {
+        panel.appendChild(el('span', 'kick', 'Overview'));
+        panel.appendChild(el('h1', '', W.brain || 'This brain'));
+        if (W.mem) { panel.appendChild(big(W.total, 'memories saved in ' + plural(W.n, 'day', 'days'))); }
+        var most = Math.max.apply(null, W.aisles.map(function (a) { return a.total; }).concat([1]));
+        W.aisles.forEach(function (a) { panel.appendChild(row(a.name, a.total, most, function () { go(a.id); })); });
+        W.stations.forEach(function (st) { panel.appendChild(row(st.title, st.total, 0, function () { go(st.id); })); });
+        if (!W.aisles.length && !W.stations.length) { panel.appendChild(el('p', 'note', 'Nothing is stored here yet. Stacks appear as memories are saved.')); }
+        else { panel.appendChild(el('p', 'note', 'Each ring is a day, today on the rim. Each spoke is a scope. A crate is one memory.')); }
+      } else if (s.kind === 'aisle') {
+        var i = W.aisles.indexOf(s), top = 0;
+        s.days.forEach(function (c, di) { if (c > s.days[top]) { top = di; } });
+        panel.appendChild(el('span', 'kick', s.whole ? 'The whole brain' : 'Aisle ' + (i + 1) + ' of ' + W.aisles.length + ' · scope'));
+        panel.appendChild(el('h1', '', s.name));
+        panel.appendChild(big(s.total, 'memories saved in ' + plural(W.n, 'day', 'days')));
+        var d = sel.day >= 0 ? sel.day : W.n - 1;
+        panel.appendChild(row(dayLabel(W.dates[d] || ''), s.days[d], W.peak));
+        if (s.total > 0) { panel.appendChild(row('Busiest: ' + dayLabel(W.dates[top] || ''), s.days[top], W.peak, function () { pickDay(top); })); }
+        panel.appendChild(row('Documents', s.docs, 0));
+        panel.appendChild(el('p', 'note', 'Up and down arrows walk the days. Left and right change aisle.'));
+      } else {
+        panel.appendChild(el('span', 'kick', 'Station'));
+        panel.appendChild(el('h1', '', s.title));
+        panel.appendChild(big(s.total, s.id === 'tasks' ? 'open, by who can do them' : s.id === 'backlog' ? 'items not shipped' : 'written documents'));
+        s.cols.forEach(function (c) { panel.appendChild(row(c.label, c.count, s.peak)); });
+        if (s.flight && s.flight.length) {
+          panel.appendChild(el('p', 'sub', 'In flight'));
+          var ul = el('ul', 'lines');
+          s.flight.forEach(function (f, fi) {
+            var li = el('li', sel.drone === fi ? 'on' : '', f.title);
+            if (f.quiet >= 3) { li.appendChild(el('span', 'tag', 'quiet ' + plural(f.quiet, 'day', 'days'))); }
+            ul.appendChild(li);
+          });
+          panel.appendChild(ul);
+          if (s.more) { panel.appendChild(el('p', 'note', 'and ' + s.more + ' more')); }
+        }
+        if (s.plan && s.plan.length) {
+          panel.appendChild(el('p', 'sub', 'Coming releases'));
+          var rl = el('ul', 'lines');
+          s.plan.forEach(function (r) { rl.appendChild(el('li', '', r.version + ' · ' + plural(r.items, 'item', 'items') + (r.title ? ' · ' + r.title : ''))); });
+          panel.appendChild(rl);
+        }
+        if (/^https?:\/\//.test(s.url || '')) {
+          var a = el('a', 'go', s.link + ' ↗'); a.href = s.url; a.target = '_blank'; a.rel = 'noopener';
+          panel.appendChild(a);
+        }
+      }
+      panel.hidden = false;
+    };
+    if (quick || CALM || painted === key || painted === '') { painted = key; fill(); return; }
+    painted = key; panel.classList.add('swap');
+    setTimeout(function () { fill(); panel.classList.remove('swap'); }, 180);
+  }
+
+  function chrome() {
+    $('brain').textContent = W.brain;
+    nav.textContent = '';
+    W.stops.forEach(function (s, i) {
+      if (i === 1 || (s.kind === 'station' && W.stops[i - 1].kind !== 'station')) { nav.appendChild(el('span', 'gap')); }
+      var b = el('button', '', s.kind === 'home' ? 'Overview' : s.kind === 'aisle' ? s.name : s.title);
+      b.type = 'button'; b.setAttribute('data-stop', s.id); b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', function () { go(s.id); });
+      nav.appendChild(b);
+    });
+    var r = $('readout'); r.textContent = '';
+    [[W.aisles.length, W.aisles.length === 1 ? 'aisle' : 'aisles'], [W.n, 'days'], [W.stations.length, W.stations.length === 1 ? 'station' : 'stations']].forEach(function (p, i) {
+      if (i) { r.appendChild(document.createTextNode('  ·  ')); }
+      r.appendChild(el('b', '', String(p[0]))); r.appendChild(document.createTextNode(' ' + p[1]));
+    });
+    nav.hidden = false; $('zoom').hidden = false; $('hint').hidden = false;
+    setTimeout(function () { $('hint').style.opacity = '0'; }, 9000);
+  }
+
+  // The motion switch, kept in the person's own prefs on this page.
+  var motion = $('motion');
+  function calm(on, keep) {
+    CALM = on; dirty = true; introAt = -1e6;
+    motion.textContent = on ? '▶' : '❚❚'; motion.setAttribute('aria-label', on ? 'Let the warehouse move' : 'Hold the warehouse still');
+    motion.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (keep && window.tomatio && window.tomatio.store) { window.tomatio.store.set('prefs', 'view', { calm: on }).catch(function () {}); }
+  }
+  motion.addEventListener('click', function () { calm(!CALM, true); });
+
+  // ------------------------------------------------------------- pointer
+  var drag = null;
+  function hit(x, y) {
+    var best = null;
+    picks.forEach(function (p) { if (x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1 && (!best || p.z < best.z)) { best = p; } });
+    return best ? best.ref : null;
+  }
+  function describe(ref) {
+    if (ref.aisle !== undefined) { var a = W.aisles[ref.aisle]; return a.name + ' · ' + dayLabel(W.dates[ref.day] || '') + ' · ' + plural(a.days[ref.day], 'memory', 'memories'); }
+    var s = W.stations.filter(function (x) { return x.id === ref.station; })[0];
+    if (ref.drone !== undefined) { var f = s.flight[ref.drone]; return 'In flight: ' + clip(f.title, 60) + (f.quiet >= 3 ? ' · quiet ' + plural(f.quiet, 'day', 'days') : ''); }
+    if (ref.gate !== undefined) { var r = s.plan[ref.gate]; return 'Release ' + r.version + ' · ' + plural(r.items, 'item', 'items'); }
+    return s.title + ' · ' + s.cols[ref.col].label + ' · ' + s.cols[ref.col].count;
+  }
+  function choose(ref) {
+    if (ref.aisle !== undefined) { sel.day = ref.day; go(W.aisles[ref.aisle].id, sel.stop === W.aisles[ref.aisle].id); paint(true); return; }
+    var same = sel.stop === ref.station;
+    go(ref.station, same);
+    if (ref.drone !== undefined) { sel.drone = ref.drone; paint(true); }
+  }
+  canvas.addEventListener('pointerdown', function (e) {
+    drag = { x: e.clientX, y: e.clientY, moved: false, id: e.pointerId };
+    try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (drag) {
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 6) { return; }
+      drag.moved = true; drag.x = e.clientX; drag.y = e.clientY;
+      goal.yaw -= dx * 0.006; goal.pitch = Math.max(0.1, Math.min(1.35, goal.pitch + dy * 0.004));
+      cam.yaw = goal.yaw; cam.pitch = goal.pitch;
+      canvas.classList.add('drag'); tip.hidden = true; idleAt = performance.now() + 6000; dirty = true;
+      return;
+    }
+    hover = e.pointerType === 'touch' ? null : hit(e.clientX, e.clientY);
+    canvas.classList.toggle('hit', !!hover); dirty = true;
+    if (hover) {
+      tip.textContent = describe(hover); tip.hidden = false;
+      var w = tip.offsetWidth;
+      tip.style.left = Math.max(8, Math.min(view.w - w - 8, e.clientX + 14)) + 'px'; tip.style.top = Math.max(8, e.clientY - 34) + 'px';
+    } else { tip.hidden = true; }
+  });
+  function release(e) {
+    if (drag && !drag.moved && e.type === 'pointerup') { var ref = hit(e.clientX, e.clientY); if (ref) { choose(ref); } }
+    drag = null; canvas.classList.remove('drag');
+  }
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('pointerleave', function () { hover = null; tip.hidden = true; dirty = true; });
+  document.addEventListener('keydown', function (e) {
+    if (!W.ready || e.altKey || e.ctrlKey || e.metaKey) { return; }
+    var k = e.key, aisle = current().kind === 'aisle';
+    if (k === 'ArrowRight') { step(1); } else if (k === 'ArrowLeft') { step(-1); }
+    else if (k === 'ArrowUp' && aisle) { pickDay(sel.day + 1); } else if (k === 'ArrowDown' && aisle) { pickDay(sel.day - 1); }
+    else if (k === 'Escape' || k === 'Home') { go('home'); }
+    else { return; }
+    e.preventDefault();
+  });
+  [].forEach.call(document.querySelectorAll('#zoom button[data-z]'), function (b) {
+    b.addEventListener('click', function () { zoom = Math.max(0.45, Math.min(1.8, zoom * (b.getAttribute('data-z') === '1' ? 1.25 : 0.8))); go(sel.stop, true); });
+  });
+  window.addEventListener('resize', resize);
+  if (window.IntersectionObserver) { new IntersectionObserver(function (es) { seen = es[es.length - 1].isIntersecting; }).observe(canvas); }
+
+  // ---------------------------------------------------------------- start
+  readColors(); resize();
+  load().then(function (by) {
+    if (!by.brain && !by.memories && !by.tasks) { return fail('Nothing to show. This view is for the people who manage the brain.'); }
+    build(by); chrome();
+    boot.hidden = true; introAt = performance.now();
+    var store = window.tomatio.store;
+    calm(CALM, false);
+    store.list('prefs').catch(function () { return []; }).then(function (docs) {
+      (docs || []).forEach(function (doc) { if (doc.key === 'view' && doc.value && doc.value.calm === true) { calm(true, false); } });
+    });
+    go('home');
+    requestAnimationFrame(frame);
+    // The numbers are live: read again every minute while the page is on show.
+    setInterval(function () {
+      if (document.hidden || !seen) { return; }
+      load().then(function (fresh) { if (fresh.brain) { var at = sel.stop; build(fresh); chrome(); go(at, true); paint(true); } }).catch(function () {});
+    }, 60000);
+  }).catch(function () { fail('The warehouse could not read the brain. Use the classic view.'); });
+}());
+</script>
+</body>
+</html>

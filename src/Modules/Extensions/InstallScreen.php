@@ -111,6 +111,9 @@ final class InstallScreen {
 		echo '<li>' . esc_html( sprintf( /* translators: %s: source address. */ __( 'Source: %s. Later updates must come from the same source.', 'tomatio' ), $package->sourceRepo() !== '' ? $package->sourceRepo() : __( 'none given', 'tomatio' ) ) ) . '</li>';
 		echo '<li>' . esc_html( sprintf( /* translators: 1: number of files, 2: size. */ __( '%1$d files, %2$s, each checked against its SHA-256.', 'tomatio' ), count( $package->files() ), size_format( $package->bytes() ) ) ) . '</li>';
 		echo '<li>' . esc_html( __( 'What it may do:', 'tomatio' ) . ' ' . Sandbox::describe( $package->sandbox() ) ) . '</li>';
+		if ( HomeViews::offers( $package ) ) {
+			echo '<li>' . esc_html__( 'It offers a home view: its page can be shown on the home page, and reads the overview numbers of whoever opens it (counts, and the titles of their own work in flight).', 'tomatio' ) . '</li>';
+		}
 		$collections = array_keys( $package->collections() );
 		echo '<li>' . esc_html(
 			$collections === []

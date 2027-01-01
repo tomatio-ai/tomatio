@@ -120,6 +120,7 @@ Only the display name. TomaTío is the same plugin; its option prefixes and data
 
 = Unreleased =
 * The home page shows people who manage the brain a picture of it: memories saved per day, what each scope holds, who can do their open tasks, the backlog with its coming releases, and documents by stage.
+* An extension can offer a home view: a page shown on the home page in place of the overview cards, fed the same numbers. Two are in the extensions folder as examples, a memory warehouse and a memory palace; the classic cards stay one click away.
 
 = 1.12.1 =
 * Approve or deny what your coding tool asks for from your TíoDay, also from your phone.

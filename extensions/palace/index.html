@@ -1,0 +1,724 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Memory palace</title>
+<style>
+  /* Memory palace: a home view. The brain's overview feed drawn as a house of rooms off a gallery:
+     a room per scope, a lantern per memory. Night by default, day when the system is in light mode. */
+  :root { color-scheme: dark; --accent: var(--ab-accent-dark, #4ade80); --on: #0b0912; --alert: #f08a9a; --ink: #efe9dd; --dim: #a59d8e; --glass: rgba(16, 13, 24, .78); --edge: rgba(215, 195, 160, .24); --ground: #0a0810; --track: rgba(215, 195, 160, .16); }
+  @media (prefers-color-scheme: light) {
+    :root { color-scheme: light; --accent: var(--ab-accent-ink, #15803d); --on: #fff; --alert: #b4364a; --ink: #2a241b; --dim: #6f6555; --glass: rgba(255, 253, 248, .84); --edge: rgba(90, 72, 48, .24); --ground: #f6f1e7; --track: rgba(90, 72, 48, .14); }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; overflow: hidden; background: var(--ground); color: var(--ink); }
+  body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  h1, #brain, .big b { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: grab; outline: none; }
+  canvas.drag { cursor: grabbing; } canvas.hit { cursor: pointer; }
+  #vig { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0, 0, 0, .5) 100%); }
+
+  #top { position: fixed; top: 0; left: 0; right: 0; padding: 14px 18px; pointer-events: none; }
+  #brain { display: block; font-size: 19px; font-weight: 600; }
+  .kick { display: block; font-size: 10.5px; letter-spacing: .22em; text-transform: uppercase; color: var(--dim); }
+
+  #panel { position: fixed; right: 16px; top: 64px; width: min(300px, calc(100vw - 32px)); max-height: calc(100vh - 150px); overflow: auto; padding: 18px; background: var(--glass); border: 1px solid var(--edge); border-radius: 12px;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--edge) 35%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: opacity .25s, transform .25s; }
+  #panel.swap { opacity: 0; transform: translateY(6px); }
+  #panel h1 { margin: 2px 0 0; font-size: 22px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+  .big { display: flex; align-items: baseline; gap: 10px; margin: 8px 0 12px; }
+  .big b { font-size: 42px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); }
+  .big span { font-size: 12.5px; color: var(--dim); }
+  .row { display: grid; grid-template-columns: minmax(0, 7.5em) 1fr auto; align-items: center; gap: 10px; margin: 7px 0; font-size: 13px; }
+  .row .tr { height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; }
+  .row .tr i { display: block; height: 100%; background: var(--accent); border-radius: 0 3px 3px 0; transition: width .6s cubic-bezier(.2, .8, .2, 1); }
+  .row .v { font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
+  button.row { width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+  button.row:hover .l { color: var(--accent); }
+  .sub { margin: 14px 0 4px; font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
+  ul.lines { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+  ul.lines li { padding: 5px 0; border-top: 1px solid var(--track); overflow-wrap: anywhere; }
+  ul.lines li.on { color: var(--accent); }
+  .tag { margin-left: 6px; font-size: 11.5px; color: var(--alert); white-space: nowrap; }
+  .note { margin: 10px 0 0; font-size: 12.5px; color: var(--dim); }
+  a.go { display: inline-block; margin-top: 14px; padding: 7px 14px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font-size: 13px; text-decoration: none; }
+  a.go:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+
+  #nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 6px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); overflow-x: auto; scrollbar-width: none; }
+  #nav::-webkit-scrollbar { display: none; }
+  #nav button, #tools button { flex: none; min-height: 34px; padding: 6px 14px; border: 1px solid var(--edge); border-radius: 999px; background: var(--glass); color: var(--dim); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; max-width: 15em; overflow: hidden; text-overflow: ellipsis; }
+  #nav button:hover, #tools button:hover { color: var(--ink); }
+  #nav button[aria-pressed="true"] { color: var(--on); background: var(--accent); border-color: var(--accent); font-weight: 650; }
+  #nav .gap { flex: none; width: 1px; margin: 6px 4px; background: var(--edge); }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #tools { position: fixed; left: 16px; bottom: 64px; display: flex; flex-direction: column; gap: 6px; }
+  #tools button { width: 34px; padding: 0; font-size: 16px; } #tools #motion { font-size: 10px; }
+  #hint { position: fixed; left: 0; right: 0; top: 20px; margin: 0; text-align: center; font-size: 12px; font-style: italic; color: var(--dim); pointer-events: none; transition: opacity 1s; }
+  #tip { position: fixed; z-index: 3; padding: 6px 10px; background: var(--glass); border: 1px solid var(--accent); border-radius: 8px; font-size: 12px; pointer-events: none; white-space: nowrap; max-width: 80vw; overflow: hidden; text-overflow: ellipsis; }
+  #boot { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--dim); font-style: italic; }
+
+  @media (prefers-color-scheme: light) { #vig { background: radial-gradient(ellipse at 50% 45%, transparent 60%, rgba(150, 130, 95, .25) 100%); } }
+  @media (max-width: 640px) {
+    #panel { left: 12px; right: 12px; top: auto; bottom: 62px; width: auto; max-height: 36vh; padding: 10px 14px; }
+    #panel h1 { font-size: 17px; } .big { margin: 4px 0 6px; } .big b { font-size: 30px; }
+    .row { margin: 4px 0; } .sub { margin-top: 8px; } a.go { margin-top: 8px; } .note { display: none; }
+    #tools button[data-z], #hint { display: none; } #tools { left: auto; right: 12px; top: 12px; bottom: auto; }
+    #panel.home .row { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { #panel, .row .tr i { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="The memory palace, a picture of the brain. The same numbers are in the panel and the room buttons."></canvas>
+<div id="vig"></div>
+<div id="top"><span class="kick">Memory palace</span><span id="brain"></span></div>
+<aside id="panel" aria-live="polite" hidden></aside>
+<div id="tools" hidden><button type="button" id="motion"></button><button type="button" data-z="-1" aria-label="Step closer">+</button><button type="button" data-z="1" aria-label="Step back">−</button></div>
+<p id="hint" hidden>Drag to look around. Pick a door to walk in. Arrow keys follow the route.</p>
+<nav id="nav" aria-label="Rooms" hidden></nav>
+<div id="tip" role="tooltip" hidden></div>
+<div id="boot">Lighting the lanterns…</div>
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var canvas = $('c'), ctx = canvas.getContext && canvas.getContext('2d');
+  var boot = $('boot'), panel = $('panel'), nav = $('nav'), tip = $('tip');
+  // Calm: nothing moves by itself. From the system setting, or the person's own switch.
+  var CALM = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var TAU = Math.PI * 2;
+
+  function fail(text) { boot.textContent = text; boot.hidden = false; }
+  if (!ctx) { return fail('This browser cannot draw the palace. Use the classic view.'); }
+
+  // ---------------------------------------------------------------- data
+  // The overview feed (HomeOverview::docs): one document per part, by key.
+  function load() {
+    var store = window.tomatio && window.tomatio.store;
+    if (!store) { return Promise.reject(new Error('no store')); }
+    return store.list('overview').then(function (docs) {
+      var by = {};
+      (docs || []).forEach(function (d) { by[d.key] = d.value || {}; });
+      return by;
+    });
+  }
+
+  var num = function (v) { return typeof v === 'number' && isFinite(v) && v > 0 ? Math.round(v) : 0; };
+  var str = function (v) { return typeof v === 'string' ? v : ''; };
+  var list = function (v) { return Array.isArray(v) ? v : []; };
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function dayLabel(date) { var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(date); return m ? Number(m[3]) + ' ' + MONTHS[Number(m[2]) - 1] : date; }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function clip(s, n) { return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+  // The house: a gallery runs east to west, rooms open off both sides. A scope
+  // room keeps a wall of lanterns, a column a day, a lantern a memory. The
+  // study, the workshop and the library hold tasks, backlog and documents.
+  var RW = 7.4, RD = 7, GAP = 0.5, G = 1.8, WH = 3.2, TALL = 10, MAX_ROOMS = 10;
+  var W = { ready: false };
+
+  function build(by) {
+    var mem = by.memories || null, days = mem ? list(mem.days) : [];
+    var dates = days.map(function (d) { return str(d.date); });
+    var n = dates.length || 14, rooms = [];
+    var scopes = list(by.scopes && by.scopes.list).filter(function (s) { return s && typeof s === 'object'; });
+    var detailed = scopes.some(function (s) { return list(s.days).length === n; });
+    if (detailed) {
+      scopes.slice(0, MAX_ROOMS).forEach(function (s, i) {
+        rooms.push({ id: 'r' + i, kind: 'scope', name: str(s.name) || 'Scope', what: 'Scope', total: num(s.memories), docs: num(s.documents), days: list(s.days).length === n ? s.days.map(num) : dates.map(function () { return 0; }) });
+      });
+    } else if (mem) {
+      // Someone who sees brain-wide totals only: one great room for the whole brain.
+      rooms.push({ id: 'r0', kind: 'scope', name: 'All scopes', what: 'The whole brain', total: num(mem.total), docs: scopes.reduce(function (a, s) { return a + num(s.documents); }, 0), days: days.map(function (d) { return num(d.count); }) });
+    }
+    function hall(id, what, name, total, cols, extra) {
+      var r = { id: id, kind: 'hall', what: what, name: name, total: total, cols: cols.map(function (c) { return { label: c[0], count: num(c[1]), h: 0 }; }) };
+      for (var k in extra) { r[k] = extra[k]; }
+      r.peak = Math.max.apply(null, r.cols.map(function (c) { return c.count; }).concat([4]));
+      rooms.push(r);
+    }
+    var t = by.tasks, b = by.backlog, d = by.documents;
+    if (t) {
+      hall('tasks', 'The study', 'Your open tasks', num(t.open), [['Only a person', t.human], ['AI, after your go', t.go], ['AI, now', t.ai], ['Not said', t.unsaid]], {
+        url: str(t.url), link: 'Open TíoDay', more: Math.max(0, list(t.flight).length - 14),
+        flight: list(t.flight).slice(0, 14).map(function (f, i) { return { title: str(f.title), quiet: num(f.quiet), seed: i * 2.399 }; })
+      });
+    }
+    if (b) {
+      hall('backlog', 'The workshop', 'Backlog', num(b.inbox) + num(b.now) + num(b.next) + num(b.later), [['Inbox', b.inbox], ['Now', b.now], ['Next', b.next], ['Later', b.later]], {
+        url: str(b.url), link: 'Open the backlog',
+        plan: list(b.plan).slice(0, 4).map(function (r) { return { version: str(r.version), title: str(r.title), items: num(r.items) }; })
+      });
+    }
+    if (d) {
+      var stages = [['Outline', d.outline], ['Drafting', d.drafting], ['Revising', d.revising], ['Ready', d.ready], ['Assembled', d.assembled]];
+      hall('documents', 'The library', 'Documents by stage', stages.reduce(function (a, s) { return a + num(s[1]); }, 0), stages, {});
+    }
+
+    // North side first, then south; a small house keeps to one side.
+    var per = rooms.length > 3 ? Math.ceil(rooms.length / 2) : rooms.length, span = 0, lit = 1;
+    rooms.forEach(function (r, i) {
+      var north = i < per, row = north ? per : rooms.length - per, j = north ? i : i - per;
+      r.cx = (j - (row - 1) / 2) * (RW + GAP); r.dx = north ? 1 : -1; r.dz = north ? -1 : 1;
+      r.dim = 1; r.glow = 0; span = Math.max(span, Math.abs(r.cx) + RW / 2);
+      if (r.kind === 'scope') { r.lit = r.days.map(function () { return 0; }); lit = Math.max(lit, r.days.slice(-3).reduce(function (a, c) { return a + c; }, 0)); }
+    });
+    rooms.forEach(function (r) { r.warm = r.kind === 'scope' ? r.days.slice(-3).reduce(function (a, c) { return a + c; }, 0) / lit : 0.35; });
+
+    var busiest = Math.max.apply(null, rooms.map(function (r) { return r.kind === 'scope' ? Math.max.apply(null, r.days.concat([0])) : 0; }).concat([1]));
+    var old = W.ready ? W : null;
+    var next = { ready: true, brain: str((by.brain || {}).name), dates: dates, n: n, mem: mem, total: mem ? num(mem.total) : 0, rooms: rooms, span: span, rise: Math.min(0.55, (WH - 0.9) / Math.min(busiest, TALL)), far: Math.max(span, G + RD) + 1.5, stops: [{ id: 'home', kind: 'home' }].concat(rooms) };
+    if (old) {
+      next.rooms.forEach(function (r) {
+        var o = old.rooms.filter(function (x) { return x.id === r.id; })[0];
+        if (!o || o.name !== r.name) { return; }
+        r.dim = o.dim; r.glow = o.glow;
+        if (r.lit && o.lit && o.lit.length === r.lit.length) { r.lit = o.lit; }
+        if (r.cols && o.cols) { r.cols.forEach(function (c, i) { if (o.cols[i]) { c.h = o.cols[i].h; } }); }
+      });
+    }
+    W = next;
+  }
+  // A place in a room, from its door: u across (left to right as you walk in), v inward.
+  function at(r, u, v) { return [r.cx + r.dx * u, r.dz * (G + v)]; }
+
+  // -------------------------------------------------------------- camera
+  var cam = { x: 0, y: 1, z: 0, yaw: 0.9, pitch: 1.25, dist: 80 };
+  var goal = { x: 0, y: 1, z: 0, yaw: 0.45, pitch: 0.62, dist: 40 };
+  var view = { w: 1, h: 1, f: 1, dpr: 1, cx: 0, cy: 0, uw: 1, uh: 1 }, eye = [0, 0, 0], ax = [1, 0, 0], ay = [0, 1, 0], az = [0, 0, -1];
+  var NEAR = 0.6, FOV = 0.92;
+
+  // How far back the camera stands for a subject this wide and this tall to fit the free part of the screen.
+  function fit(halfW, halfH) {
+    var tv = Math.tan(FOV / 2);
+    return Math.max(halfW / (tv * view.uw / view.h), halfH / (tv * view.uh / view.h));
+  }
+  function aim() {
+    var cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
+    eye[0] = cam.x + cam.dist * cp * sy; eye[1] = cam.y + cam.dist * sp; eye[2] = cam.z + cam.dist * cp * cy;
+    az[0] = -cp * sy; az[1] = -sp; az[2] = -cp * cy;
+    ax[0] = cy; ax[1] = 0; ax[2] = -sy;
+    ay[0] = ax[1] * az[2] - ax[2] * az[1]; ay[1] = ax[2] * az[0] - ax[0] * az[2]; ay[2] = ax[0] * az[1] - ax[1] * az[0];
+    view.f = (view.h / 2) / Math.tan(FOV / 2);
+  }
+  // World to screen: [x, y, depth], or null behind the camera.
+  function P(x, y, z) {
+    var dx = x - eye[0], dy = y - eye[1], dz = z - eye[2];
+    var d = dx * az[0] + dy * az[1] + dz * az[2];
+    if (d < NEAR) { return null; }
+    var k = view.f / d;
+    return [view.cx + (dx * ax[0] + dy * ax[1] + dz * ax[2]) * k, view.cy - (dx * ay[0] + dy * ay[1] + dz * ay[2]) * k, d];
+  }
+  function depthOf(x, y, z) { return (x - eye[0]) * az[0] + (y - eye[1]) * az[1] + (z - eye[2]) * az[2]; }
+
+  // ------------------------------------------------------------ the scene
+  // Night: lantern light in a dark house. Day: ink and wash on paper.
+  var NIGHT = { day: false, blend: 'lighter', bg: ['#1c1530', '#0f0b1a', '#07060c'], stone: [222, 200, 165], hi: [255, 255, 255], ink: [239, 233, 221], plate: [12, 9, 18], alert: [240, 138, 154], gain: 1 };
+  var DAY = { day: true, blend: 'multiply', bg: ['#fffdf8', '#f6f1e7', '#e9e0cf'], stone: [110, 88, 58], hi: [30, 22, 12], ink: [42, 36, 27], plate: [255, 253, 248], alert: [180, 54, 74], gain: 1.6 };
+  var T = NIGHT, accent = [74, 222, 128], alert = NIGHT.alert, stone = NIGHT.stone, sprites = {};
+  var light = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+  function rgba(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + Math.max(0, Math.min(1, a * T.gain)).toFixed(3) + ')'; }
+  // A lantern is drawn many times a frame: painted once, then stamped.
+  function sprite(color) {
+    var s = document.createElement('canvas'); s.width = s.height = 64;
+    var c = s.getContext('2d'), g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    if (T.day) { g.addColorStop(0, 'rgba(' + color.join(',') + ',1)'); g.addColorStop(0.3, 'rgba(' + color.join(',') + ',.85)'); g.addColorStop(0.36, 'rgba(' + color.join(',') + ',.22)'); }
+    else { g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.16, 'rgba(' + color.join(',') + ',.95)'); g.addColorStop(0.45, 'rgba(' + color.join(',') + ',.28)'); }
+    g.addColorStop(1, 'rgba(' + color.join(',') + ',0)');
+    c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+    return s;
+  }
+  function readColors() {
+    T = light && light.matches ? DAY : NIGHT; alert = T.alert; stone = T.stone;
+    var probe = document.createElement('i');
+    probe.style.color = 'var(--accent)'; document.body.appendChild(probe);
+    var m = /(\d+)[, ]+(\d+)[, ]+(\d+)/.exec(getComputedStyle(probe).color || '');
+    document.body.removeChild(probe);
+    if (m) { accent = [Number(m[1]), Number(m[2]), Number(m[3])]; }
+    sprites = { memory: sprite(accent), quiet: sprite(alert) };
+  }
+  if (light) { (light.addEventListener ? light.addEventListener.bind(light, 'change') : light.addListener.bind(light))(function () { readColors(); dirty = true; }); }
+  function lamp(p, world, which, a) {
+    var r = Math.max(2.5, view.f / p[2] * world);
+    ctx.globalAlpha = Math.max(0, Math.min(1, a)); ctx.drawImage(sprites[which], p[0] - r, p[1] - r, r * 2, r * 2); ctx.globalAlpha = 1;
+    return r;
+  }
+
+  var picks = [], labels = [], items = [], now = 0, introAt = 0;
+  var sel = { stop: 'home', day: -1, bird: -1 }, hover = null;
+  function current() { return W.stops.filter(function (s) { return s.id === sel.stop; })[0] || W.stops[0]; }
+
+  function line(a, b) { if (a && b) { ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); } }
+  function quad(pts, y0, y1) {
+    // pts: two floor points; a wall between them from y0 to y1. Returns its four screen corners, or null.
+    var a = P(pts[0][0], y0, pts[0][1]), b = P(pts[1][0], y0, pts[1][1]), c = P(pts[1][0], y1, pts[1][1]), d = P(pts[0][0], y1, pts[0][1]);
+    return a && b && c && d ? [a, b, c, d] : null;
+  }
+  function trace(q) { ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); for (var i = 1; i < q.length; i++) { ctx.lineTo(q[i][0], q[i][1]); } ctx.closePath(); }
+  function bounds(q, pad) {
+    var xs = q.map(function (p) { return p[0]; }), ys = q.map(function (p) { return p[1]; });
+    return { x0: Math.min.apply(null, xs) - pad, y0: Math.min.apply(null, ys) - pad, x1: Math.max.apply(null, xs) + pad, y1: Math.max.apply(null, ys) + pad };
+  }
+
+  // A pile on the floor: a box at (x, z), n sheets marked on its sides.
+  function pile(o) {
+    var hw = o.w / 2, base = [[-hw, -hw], [hw, -hw], [hw, hw], [-hw, hw]], lo = [], hi = [], depth = 0, i;
+    for (i = 0; i < 4; i++) {
+      lo[i] = P(o.x + base[i][0], o.y, o.z + base[i][1]); hi[i] = P(o.x + base[i][0], o.y + o.h, o.z + base[i][1]);
+      if (!lo[i] || !hi[i]) { return; }
+      depth += lo[i][2];
+    }
+    var c = o.color, a = o.alpha, normals = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    ctx.lineWidth = o.bold ? 1.6 : 1;
+    for (var s = 0; s < 4; s++) {
+      var j = (s + 1) % 4;
+      if ((eye[0] - (o.x + normals[s][0] * hw)) * normals[s][0] + (eye[2] - (o.z + normals[s][1] * hw)) * normals[s][1] <= 0) { continue; }
+      trace([lo[s], lo[j], hi[j], hi[s]]);
+      ctx.fillStyle = rgba(c, a * (s % 2 ? 0.26 : 0.17)); ctx.fill(); ctx.strokeStyle = rgba(c, a * 0.85); ctx.stroke();
+      if (o.sheets > 1 && Math.abs(hi[s][1] - lo[s][1]) / o.sheets > 3) {
+        ctx.beginPath();
+        for (var k = 1; k < o.sheets; k++) {
+          var f = k / o.sheets;
+          ctx.moveTo(lo[s][0] + (hi[s][0] - lo[s][0]) * f, lo[s][1] + (hi[s][1] - lo[s][1]) * f);
+          ctx.lineTo(lo[j][0] + (hi[j][0] - lo[j][0]) * f, lo[j][1] + (hi[j][1] - lo[j][1]) * f);
+        }
+        ctx.strokeStyle = rgba(c, a * 0.35); ctx.stroke();
+      }
+    }
+    if (eye[1] > o.y + o.h) { trace(hi); ctx.fillStyle = rgba(c, a * 0.45); ctx.fill(); ctx.strokeStyle = rgba(o.bold ? T.hi : c, a); ctx.stroke(); }
+    if (o.pick) { var bb = bounds(lo.concat(hi), 3); bb.z = depth / 4; bb.pri = 2; bb.ref = o.pick; picks.push(bb); }
+  }
+
+  function text(x, y, z, value, o) {
+    var p = P(x, y, z);
+    if (p) { labels.push({ x: p[0] + (o.dx || 0), y: p[1] + (o.dy || 0), z: p[2], t: value, o: o }); }
+  }
+  function drawLabels() {
+    labels.sort(function (a, b) { return b.z - a.z; });
+    labels.forEach(function (l) {
+      var o = l.o, size = o.size || 12;
+      ctx.font = (o.italic ? 'italic ' : '') + (o.bold ? '700 ' : '500 ') + size + 'px "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      var w = ctx.measureText(l.t).width, a = o.alpha === undefined ? 1 : o.alpha;
+      if (o.plate) { ctx.fillStyle = 'rgba(' + T.plate.join(',') + ',' + (0.8 * a).toFixed(3) + ')'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(l.x - w / 2 - 8, l.y - size / 2 - 5, w + 16, size + 10, 6) : ctx.rect(l.x - w / 2 - 8, l.y - size / 2 - 5, w + 16, size + 10); ctx.fill(); }
+      ctx.fillStyle = 'rgba(' + (o.color || T.ink).join(',') + ',' + Math.max(0, Math.min(1, a)).toFixed(3) + ')'; ctx.fillText(l.t, l.x, l.y);
+    });
+  }
+
+  // The gallery: the floor every door opens on, the route along it, and the hearth.
+  function gallery(intro) {
+    var x0 = -W.span - 1.2, x1 = W.span + 1.2, q = [P(x0, 0, -G), P(x1, 0, -G), P(x1, 0, G), P(x0, 0, G)];
+    if (q[0] && q[1] && q[2] && q[3]) {
+      trace(q); ctx.fillStyle = rgba(stone, 0.05 * intro); ctx.fill(); ctx.strokeStyle = rgba(stone, 0.35 * intro); ctx.lineWidth = 1; ctx.stroke();
+    }
+    // Floor tiles, so the eye reads the ground.
+    ctx.beginPath();
+    for (var x = Math.ceil(x0 / 1.8) * 1.8; x <= x1; x += 1.8) { line(P(x, 0, -G), P(x, 0, G)); }
+    ctx.strokeStyle = rgba(stone, 0.09 * intro); ctx.stroke();
+    // The route: a thread from door to door.
+    ctx.beginPath(); line(P(x0 + 0.6, 0.02, 0), P(x1 - 0.6, 0.02, 0));
+    W.rooms.forEach(function (r) { line(P(r.cx, 0.02, 0), P(r.cx, 0.02, r.dz * G)); });
+    ctx.setLineDash([5, 7]); ctx.lineDashOffset = CALM ? 0 : -now * 9;
+    ctx.strokeStyle = rgba(accent, 0.55 * intro); ctx.lineWidth = 1.3; ctx.stroke(); ctx.setLineDash([]);
+    // The hearth: everything the house took in.
+    var h = P(0, 1.5, 0);
+    if (h) {
+      items.push({ depth: h[2], draw: function () {
+        lamp(h, (current().kind === 'home' ? 1.5 : 0.7) + (CALM ? 0 : 0.12 * Math.sin(now * 1.8)), 'memory', (current().kind === 'home' ? 0.9 : 0.45) * intro);
+        ctx.beginPath(); for (var i = 0; i < 24; i++) { var t = i / 24 * TAU, t1 = (i + 1) / 24 * TAU; line(P(Math.cos(t) * 0.9, 0.02, Math.sin(t) * 0.9), P(Math.cos(t1) * 0.9, 0.02, Math.sin(t1) * 0.9)); }
+        ctx.strokeStyle = rgba(accent, 0.7 * intro); ctx.lineWidth = 1.2; ctx.stroke();
+      } });
+      if (W.mem && current().kind === 'home') {
+        text(0, 4.1, 0, String(Math.round(W.total * Math.min(1, intro * 1.3))), { size: 26, bold: true, color: accent, alpha: intro });
+        text(0, 4.1, 0, 'memories in ' + plural(W.n, 'day', 'days'), { size: 12, italic: true, dy: 22, color: stone, alpha: intro });
+      }
+    }
+  }
+
+  function wall(r, a, b, normal, k, intro, door) {
+    var mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    // A wall between the camera and the room is cut down to a kerb, so you see in.
+    var outside = (eye[0] - mid[0]) * normal[0] + (eye[2] - mid[1]) * normal[1] > 0;
+    var top = (outside ? 0.28 : WH) * intro;
+    items.push({ depth: depthOf(mid[0], WH / 2, mid[1]) + (outside ? -0.5 : 0.5), draw: function () {
+      var q = quad([a, b], 0, top);
+      if (!q) { return; }
+      trace(q); ctx.fillStyle = rgba(stone, (outside ? 0.05 : 0.075) * k); ctx.fill();
+      ctx.strokeStyle = rgba(stone, (outside ? 0.4 : 0.6) * k); ctx.lineWidth = 1; ctx.stroke();
+      if (door && !outside) { ctx.beginPath(); line(P(door[0][0], 0, door[0][1]), P(door[0][0], 2.1, door[0][1])); line(P(door[0][0], 2.1, door[0][1]), P(door[1][0], 2.1, door[1][1])); line(P(door[1][0], 2.1, door[1][1]), P(door[1][0], 0, door[1][1])); ctx.strokeStyle = rgba(accent, 0.8 * k); ctx.stroke(); }
+    } });
+  }
+
+  function room(r, intro) {
+    var here = current(), mine = here === r, hw = RW / 2, i;
+    r.dim += ((here.kind === 'home' ? 1 : mine ? 1 : 0.22) - r.dim) * ease;
+    r.glow += ((mine || (hover && hover.room === r.id && hover.day === undefined && hover.col === undefined) ? 1 : 0) - r.glow) * ease;
+    var k = r.dim, A = at(r, -hw, 0), B = at(r, hw, 0), C = at(r, hw, RD), D = at(r, -hw, RD);
+    // The floor, warmer where more was remembered lately.
+    var f = [P(A[0], 0, A[1]), P(B[0], 0, B[1]), P(C[0], 0, C[1]), P(D[0], 0, D[1])];
+    if (f[0] && f[1] && f[2] && f[3]) {
+      trace(f); ctx.fillStyle = rgba(accent, (0.03 + 0.12 * r.warm + 0.06 * r.glow) * k * intro); ctx.fill();
+      if (!mine) { var bb = bounds(f, 0); bb.z = depthOf(r.cx, 0, r.dz * (G + RD / 2)); bb.pri = 1; bb.ref = { room: r.id }; picks.push(bb); }
+    }
+    wall(r, D, C, [0, r.dz], k, intro);
+    wall(r, A, D, [-r.dx, 0], k, intro);
+    wall(r, B, C, [r.dx, 0], k, intro);
+    // The front wall has the door in it.
+    var d0 = at(r, -0.95, 0), d1 = at(r, 0.95, 0);
+    wall(r, A, d0, [0, -r.dz], k, intro); wall(r, d1, B, [0, -r.dz], k, intro);
+    items.push({ depth: depthOf(r.cx, 1, r.dz * G), draw: function () {
+      ctx.beginPath(); line(P(d0[0], 0, d0[1]), P(d0[0], 2.2 * intro, d0[1])); line(P(d0[0], 2.2 * intro, d0[1]), P(d1[0], 2.2 * intro, d1[1])); line(P(d1[0], 2.2 * intro, d1[1]), P(d1[0], 0, d1[1]));
+      ctx.strokeStyle = rgba(mine || r.glow > 0.5 ? accent : stone, (mine ? 1 : 0.7) * Math.max(k, 0.4)); ctx.lineWidth = mine ? 1.8 : 1.2; ctx.stroke();
+    } });
+
+    if (r.kind === 'scope') {
+      // The lantern wall: a column a day, oldest on the left as you walk in.
+      r.days.forEach(function (count, di) {
+        var u = -hw + 0.55 + di * (RW - 1.1) / Math.max(1, W.n - 1), p0 = at(r, u, RD - 0.45);
+        var delay = di / W.n * 0.6, want = Math.max(0, Math.min(1, (intro - delay) / 0.4)) * Math.min(count, TALL);
+        r.lit[di] += (want - r.lit[di]) * ease;
+        var chosen = mine && sel.day === di, hot = hover && hover.room === r.id && hover.day === di;
+        items.push({ depth: depthOf(p0[0], 1.4, p0[1]), draw: function () {
+          var base = P(p0[0], 0, p0[1]), top = P(p0[0], WH - 0.15, p0[1]);
+          if (!base || !top) { return; }
+          // The cord the lanterns hang on.
+          ctx.beginPath(); ctx.moveTo(base[0], base[1]); ctx.lineTo(top[0], top[1]);
+          ctx.strokeStyle = chosen || hot ? rgba(T.hi, 0.7 * k) : rgba(stone, 0.16 * k); ctx.lineWidth = 1; ctx.stroke();
+          var age = 0.6 + 0.4 * di / Math.max(1, W.n - 1);
+          for (var j = 0; j < Math.ceil(r.lit[di]); j++) {
+            var p = P(p0[0], 0.55 + j * W.rise, p0[1]);
+            if (p) { lamp(p, Math.min(0.34, W.rise * 0.62), 'memory', Math.min(1, r.lit[di] - j) * age * k * (CALM ? 1 : 0.86 + 0.14 * Math.sin(now * 2.3 + di * 1.7 + j * 0.9))); }
+          }
+          if (k > 0.5) { picks.push({ x0: Math.min(base[0], top[0]) - 7, y0: top[1] - 4, x1: Math.max(base[0], top[0]) + 7, y1: base[1] + 6, z: base[2], pri: 2, ref: { room: r.id, day: di } }); }
+        } });
+        if (mine && k > 0.6) {
+          var shown = Math.min(count, TALL);
+          if (count > 0) { text(p0[0], 0.55 + (shown - 1) * W.rise, p0[1], count > TALL ? count + ' (' + TALL + ' lit)' : String(count), { size: chosen ? 14 : 11.5, bold: true, dy: -16, color: chosen ? T.hi : accent }); }
+          var day = W.dates[di] || '';
+          text(p0[0], 0, p0[1], chosen ? dayLabel(day) : String(Number(day.slice(8)) || ''), { size: 11, dy: 13, color: chosen ? T.hi : stone, alpha: chosen ? 1 : 0.85, plate: chosen });
+        }
+      });
+      // What the scope wrote down: a pile by the door.
+      var dp = at(r, -hw + 1.3, 1.5);
+      items.push({ depth: depthOf(dp[0], 0.5, dp[1]), draw: function () {
+        pile({ x: dp[0], y: 0, z: dp[1], w: 1.1, h: 0.3, color: stone, alpha: 0.7 * k });
+        if (r.docs > 0) { pile({ x: dp[0], y: 0.3, z: dp[1], w: 0.8, h: Math.min(2.2, r.docs * 0.14) * intro, sheets: Math.min(r.docs, 16), color: accent, alpha: k, pick: { room: r.id, docs: true } }); }
+      } });
+      if (mine) { text(dp[0], 0, dp[1], plural(r.docs, 'document', 'documents'), { size: 11, italic: true, dy: 24, color: stone }); }
+    } else {
+      // A hall: a plinth for each kind, a pile as high as its count.
+      var unit = 2.1 / r.peak;
+      r.cols.forEach(function (c, ci) {
+        var u = (ci - (r.cols.length - 1) / 2) * (RW - 1.6) / Math.max(1, r.cols.length - 1), p = at(r, u, RD - 1.5);
+        c.h += (c.count * unit * Math.min(1, intro * 1.4) - c.h) * ease;
+        var hot = hover && hover.room === r.id && hover.col === ci;
+        items.push({ depth: depthOf(p[0], 0.8, p[1]), draw: function () {
+          pile({ x: p[0], y: 0, z: p[1], w: 1.05, h: 0.3, color: stone, alpha: 0.7 * k });
+          if (c.h > 0.01) { pile({ x: p[0], y: 0.3, z: p[1], w: 0.8, h: c.h, sheets: c.count <= 16 ? c.count : 0, color: accent, alpha: k, bold: hot, pick: { room: r.id, col: ci } }); }
+        } });
+        if (mine) {
+          text(p[0], 0.3 + c.h, p[1], String(c.count), { size: 13, bold: true, dy: -10, color: accent });
+          text(p[0], 0, p[1], c.label, { size: 11, italic: true, dy: 22 + (ci % 2) * 14, color: stone });
+        }
+      });
+      // Work in flight circles under the ceiling; work that went quiet hangs still, in the alert colour.
+      var mid = at(r, 0, RD / 2 - 0.4);
+      (r.flight || []).forEach(function (fl, fi) {
+        var quiet = fl.quiet >= 3, speed = quiet || CALM ? 0 : 0.4 + (fi % 4) * 0.08, rad = 1.2 + (fi % 5) * 0.32, high = 1.7 + (fi % 3) * 0.45;
+        var pos = function (t) { var a = fl.seed + t * speed; return [mid[0] + Math.cos(a) * rad, high + Math.sin(t * 1.3 + fl.seed) * 0.12, mid[1] + Math.sin(a) * rad]; };
+        var w = pos(now), p = P(w[0], w[1], w[2]);
+        if (!p) { return; }
+        items.push({ depth: p[2], draw: function () {
+          var c = quiet ? alert : accent, j;
+          if (speed) {
+            ctx.beginPath(); var prev = p;
+            for (j = 1; j <= 9; j++) { var q = pos(now - j * 0.08), pq = P(q[0], q[1], q[2]); if (pq) { ctx.moveTo(prev[0], prev[1]); ctx.lineTo(pq[0], pq[1]); prev = pq; } }
+            ctx.strokeStyle = rgba(c, 0.4 * k); ctx.lineWidth = 1.2; ctx.stroke();
+          } else {
+            var ground = P(w[0], 0, w[2]);
+            if (ground) { ctx.beginPath(); ctx.setLineDash([2, 4]); ctx.moveTo(p[0], p[1]); ctx.lineTo(ground[0], ground[1]); ctx.strokeStyle = rgba(c, 0.45 * k); ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]); }
+          }
+          var size = lamp(p, 0.26, quiet ? 'quiet' : 'memory', k * (quiet && !CALM ? 0.6 + 0.4 * Math.sin(now * 4 + fi) : 1));
+          if ((mine && sel.bird === fi) || (hover && hover.room === r.id && hover.bird === fi)) { ctx.beginPath(); ctx.arc(p[0], p[1], size * 0.6, 0, TAU); ctx.strokeStyle = rgba(T.hi, 1); ctx.lineWidth = 1.4; ctx.stroke(); }
+          picks.push({ x0: p[0] - size, y0: p[1] - size, x1: p[0] + size, y1: p[1] + size, z: p[2], pri: 3, ref: { room: r.id, bird: fi } });
+        } });
+      });
+      // Coming releases: doors in the far wall, the next one lit.
+      (r.plan || []).forEach(function (rel, ri) {
+        var u = (ri - (r.plan.length - 1) / 2) * 1.5, a = at(r, u - 0.5, RD - 0.02), b = at(r, u + 0.5, RD - 0.02);
+        items.push({ depth: depthOf((a[0] + b[0]) / 2, 1, a[1]) - 0.2, draw: function () {
+          var q = quad([a, b], 0, 1.9 * intro);
+          if (!q) { return; }
+          trace(q); ctx.fillStyle = rgba(accent, (ri === 0 ? 0.22 : 0.06) * k); ctx.fill(); ctx.strokeStyle = rgba(accent, (ri === 0 ? 1 : 0.55) * k); ctx.lineWidth = ri === 0 ? 1.6 : 1; ctx.stroke();
+          var bb = bounds(q, 3); bb.z = q[0][2]; bb.pri = 2; bb.ref = { room: r.id, gate: ri }; picks.push(bb);
+        } });
+        if (mine) { text((a[0] + b[0]) / 2, 1.9, a[1], rel.version + ' · ' + rel.items, { size: 11, dy: -10, plate: true }); }
+      });
+    }
+    if (!mine) {
+      var c0 = at(r, 0, RD / 2);
+      text(c0[0], WH + 0.5, c0[1], clip(r.name, 22) + '  ·  ' + r.total, { size: 12.5, alpha: intro * Math.max(k, 0.45), plate: true });
+    }
+  }
+
+  // --------------------------------------------------------------- frame
+  var ease = 1, last = 0, seen = true, idleAt = 0, dirty = true, drag = null;
+  function frame(ms) {
+    requestAnimationFrame(frame);
+    if (!W.ready || document.hidden || !seen) { last = ms; return; }
+    var dt = Math.min(0.05, (ms - last) / 1000 || 0.016); last = ms;
+    if (CALM) {
+      if (!dirty) { return; }
+      dirty = false; ease = 1; now = 0;
+    } else {
+      now = ms / 1000; ease = 1 - Math.exp(-dt * 5);
+      if (sel.stop === 'home' && ms - idleAt > 2500 && !drag) { goal.yaw += dt * 0.04; }
+    }
+    var intro = CALM ? 1 : Math.min(1, (ms - introAt) / 2800);
+    intro = 1 - Math.pow(1 - intro, 3);
+
+    var k = CALM ? 1 : 1 - Math.exp(-dt * 3.2);
+    cam.x += (goal.x - cam.x) * k; cam.y += (goal.y - cam.y) * k; cam.z += (goal.z - cam.z) * k;
+    cam.pitch += (goal.pitch - cam.pitch) * k; cam.dist += (goal.dist - cam.dist) * k;
+    cam.yaw += (((goal.yaw - cam.yaw) % TAU + TAU + Math.PI) % TAU - Math.PI) * k;
+    aim();
+
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    var bg = ctx.createRadialGradient(view.cx, view.cy, 0, view.cx, view.cy, Math.max(view.w, view.h) * 0.8);
+    bg.addColorStop(0, T.bg[0]); bg.addColorStop(0.55, T.bg[1]); bg.addColorStop(1, T.bg[2]);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, view.w, view.h);
+
+    picks.length = 0; labels.length = 0; items.length = 0;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.globalCompositeOperation = T.blend;
+    gallery(intro);
+    W.rooms.forEach(function (r) { room(r, intro); });
+    items.sort(function (a, b) { return b.depth - a.depth; });
+    for (var i = 0; i < items.length; i++) { items[i].draw(); }
+    ctx.globalCompositeOperation = 'source-over';
+    drawLabels();
+  }
+
+  function resize() {
+    view.dpr = Math.min(2, window.devicePixelRatio || 1);
+    view.w = Math.max(1, window.innerWidth); view.h = Math.max(1, window.innerHeight);
+    // The panel covers the right on a wide screen and the bottom on a narrow one.
+    var narrow = view.w < 641, right = narrow ? 0 : Math.min(330, view.w * 0.3), below = narrow ? view.h * 0.36 + 64 : 50;
+    view.uw = view.w - right; view.uh = view.h - below - 40; view.cx = view.uw / 2; view.cy = 40 + view.uh / 2;
+    canvas.width = Math.round(view.w * view.dpr); canvas.height = Math.round(view.h * view.dpr);
+    if (W.ready) { go(sel.stop, true); }
+    dirty = true;
+  }
+
+  // ---------------------------------------------------------- navigation
+  var zoom = 1;
+  function go(id, keep) {
+    var s = W.stops.filter(function (x) { return x.id === id; })[0] || W.stops[0], changed = sel.stop !== s.id;
+    sel.stop = s.id;
+    if (s.kind !== 'scope') { sel.day = -1; }
+    if (changed) { sel.bird = -1; }
+    if (!keep) { zoom = 1; }
+    if (s.kind === 'home') {
+      goal.x = 0; goal.z = 0; goal.y = 0.6; goal.pitch = 0.66; goal.dist = fit(W.far * 1.02, W.far * 0.72 + 2) * zoom;
+    } else {
+      // Stand in the doorway, look at the far wall.
+      var c = at(s, 0, RD / 2 + 0.6);
+      goal.x = c[0]; goal.z = c[1]; goal.y = 1.3; goal.pitch = 0.4;
+      if (changed || !keep) { goal.yaw = s.dz < 0 ? 0 : Math.PI; }
+      goal.dist = fit(RW / 2 + 0.4, RD * 0.27 + 1.9) * zoom;
+      if (s.kind === 'scope' && sel.day < 0) { sel.day = W.n - 1; }
+    }
+    idleAt = performance.now(); dirty = true;
+    if (changed || !keep) { paint(); }
+    [].forEach.call(nav.querySelectorAll('button'), function (b) {
+      var on = b.getAttribute('data-stop') === sel.stop; b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (on && changed && b.scrollIntoView) { b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: CALM ? 'auto' : 'smooth' }); }
+    });
+  }
+  function step(by) { var i = W.stops.indexOf(current()); go(W.stops[(i + by + W.stops.length) % W.stops.length].id); }
+  function pickDay(i) { sel.day = Math.max(0, Math.min(W.n - 1, i)); dirty = true; paint(true); }
+
+  // --------------------------------------------------------------- panel
+  function el(tag, cls, content) { var e = document.createElement(tag); if (cls) { e.className = cls; } if (content !== undefined) { e.textContent = content; } return e; }
+  function row(label, count, max, onclick) {
+    var r = el(onclick ? 'button' : 'div', 'row'), tr = el('span', 'tr'), bar = el('i');
+    if (onclick) { r.type = 'button'; r.addEventListener('click', onclick); }
+    bar.style.width = (count > 0 && max > 0 ? Math.max(2, Math.round(count / max * 100)) : 0) + '%';
+    if (max > 0) { tr.appendChild(bar); } else { tr.className = ''; }
+    r.appendChild(el('span', 'l', label)); r.appendChild(tr); r.appendChild(el('span', 'v', String(count)));
+    return r;
+  }
+  function big(n, caption) { var b = el('div', 'big'); b.appendChild(el('b', '', String(n))); b.appendChild(el('span', '', caption)); return b; }
+
+  var painted = '';
+  function paint(quick) {
+    var s = current(), key = s.id;
+    var fill = function () {
+      panel.textContent = ''; panel.className = s.kind;
+      if (s.kind === 'home') {
+        panel.appendChild(el('span', 'kick', 'The gallery'));
+        panel.appendChild(el('h1', '', W.brain || 'This brain'));
+        if (W.mem) { panel.appendChild(big(W.total, 'memories in ' + plural(W.n, 'day', 'days'))); }
+        var scopes = W.rooms.filter(function (r) { return r.kind === 'scope'; }), most = Math.max.apply(null, scopes.map(function (r) { return r.total; }).concat([1]));
+        W.rooms.forEach(function (r) { panel.appendChild(row(r.name, r.total, r.kind === 'scope' ? most : 0, function () { go(r.id); })); });
+        panel.appendChild(el('p', 'note', W.rooms.length ? 'A room for each scope, a lantern for each memory. Rooms that remembered more these last days glow warmer.' : 'The house is empty. Rooms open as memories are saved.'));
+      } else if (s.kind === 'scope') {
+        var rooms = W.rooms.filter(function (r) { return r.kind === 'scope'; }), top = 0;
+        s.days.forEach(function (c, di) { if (c > s.days[top]) { top = di; } });
+        panel.appendChild(el('span', 'kick', rooms.length > 1 ? s.what + ' · room ' + (rooms.indexOf(s) + 1) + ' of ' + rooms.length : s.what));
+        panel.appendChild(el('h1', '', s.name));
+        panel.appendChild(big(s.total, 'memories in ' + plural(W.n, 'day', 'days')));
+        var d = sel.day >= 0 ? sel.day : W.n - 1, peak = Math.max.apply(null, s.days.concat([1]));
+        panel.appendChild(row(dayLabel(W.dates[d] || ''), s.days[d], peak));
+        if (s.total > 0) { panel.appendChild(row('Busiest: ' + dayLabel(W.dates[top] || ''), s.days[top], peak, function () { pickDay(top); })); }
+        panel.appendChild(row('Documents', s.docs, 0));
+        panel.appendChild(el('p', 'note', 'Up and down arrows walk along the wall, day by day. Left and right take you to the next room.'));
+      } else {
+        panel.appendChild(el('span', 'kick', s.what));
+        panel.appendChild(el('h1', '', s.name));
+        panel.appendChild(big(s.total, s.id === 'tasks' ? 'open, by who can do them' : s.id === 'backlog' ? 'items not shipped' : 'written documents'));
+        s.cols.forEach(function (c) { panel.appendChild(row(c.label, c.count, s.peak)); });
+        if (s.flight && s.flight.length) {
+          panel.appendChild(el('p', 'sub', 'In flight'));
+          var ul = el('ul', 'lines');
+          s.flight.forEach(function (f, fi) {
+            var li = el('li', sel.bird === fi ? 'on' : '', f.title);
+            if (f.quiet >= 3) { li.appendChild(el('span', 'tag', 'quiet ' + plural(f.quiet, 'day', 'days'))); }
+            ul.appendChild(li);
+          });
+          panel.appendChild(ul);
+          if (s.more) { panel.appendChild(el('p', 'note', 'and ' + s.more + ' more')); }
+        }
+        if (s.plan && s.plan.length) {
+          panel.appendChild(el('p', 'sub', 'Coming releases'));
+          var rl = el('ul', 'lines');
+          s.plan.forEach(function (r) { rl.appendChild(el('li', '', r.version + ' · ' + plural(r.items, 'item', 'items') + (r.title ? ' · ' + r.title : ''))); });
+          panel.appendChild(rl);
+        }
+        if (/^https?:\/\//.test(s.url || '')) {
+          var a = el('a', 'go', s.link + ' ↗'); a.href = s.url; a.target = '_blank'; a.rel = 'noopener';
+          panel.appendChild(a);
+        }
+      }
+      panel.hidden = false;
+    };
+    if (quick || CALM || painted === key || painted === '') { painted = key; fill(); return; }
+    painted = key; panel.classList.add('swap');
+    setTimeout(function () { fill(); panel.classList.remove('swap'); }, 180);
+  }
+
+  function chrome() {
+    $('brain').textContent = W.brain;
+    nav.textContent = '';
+    W.stops.forEach(function (s, i) {
+      if (i === 1 || (s.kind === 'hall' && W.stops[i - 1].kind !== 'hall')) { nav.appendChild(el('span', 'gap')); }
+      var b = el('button', '', s.kind === 'home' ? 'Gallery' : s.name);
+      b.type = 'button'; b.setAttribute('data-stop', s.id); b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', function () { go(s.id); });
+      nav.appendChild(b);
+    });
+    nav.hidden = false; $('tools').hidden = false; $('hint').hidden = false;
+    setTimeout(function () { $('hint').style.opacity = '0'; }, 9000);
+  }
+
+  // The motion switch, kept in the person's own prefs on this page.
+  var motion = $('motion');
+  function calm(on, keep) {
+    CALM = on; dirty = true; introAt = -1e6;
+    motion.textContent = on ? '▶' : '❚❚'; motion.setAttribute('aria-label', on ? 'Let the palace move' : 'Hold the palace still');
+    motion.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (keep && window.tomatio && window.tomatio.store) { window.tomatio.store.set('prefs', 'view', { calm: on }).catch(function () {}); }
+  }
+  motion.addEventListener('click', function () { calm(!CALM, true); });
+
+  // ------------------------------------------------------------- pointer
+  function hit(x, y) {
+    var best = null;
+    picks.forEach(function (p) { if (x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1 && (!best || p.pri > best.pri || (p.pri === best.pri && p.z < best.z))) { best = p; } });
+    return best ? best.ref : null;
+  }
+  function byId(id) { return W.rooms.filter(function (r) { return r.id === id; })[0]; }
+  function describe(ref) {
+    var r = byId(ref.room);
+    if (ref.day !== undefined) { return r.name + ' · ' + dayLabel(W.dates[ref.day] || '') + ' · ' + plural(r.days[ref.day], 'memory', 'memories'); }
+    if (ref.bird !== undefined) { var f = r.flight[ref.bird]; return 'In flight: ' + clip(f.title, 60) + (f.quiet >= 3 ? ' · quiet ' + plural(f.quiet, 'day', 'days') : ''); }
+    if (ref.gate !== undefined) { var g = r.plan[ref.gate]; return 'Release ' + g.version + ' · ' + plural(g.items, 'item', 'items'); }
+    if (ref.col !== undefined) { return r.name + ' · ' + r.cols[ref.col].label + ' · ' + r.cols[ref.col].count; }
+    if (ref.docs) { return r.name + ' · ' + plural(r.docs, 'document', 'documents'); }
+    return r.name + ' · ' + r.total + ' · walk in';
+  }
+  function choose(ref) {
+    var same = sel.stop === ref.room;
+    if (ref.day !== undefined) { sel.day = ref.day; }
+    go(ref.room, same);
+    if (ref.bird !== undefined) { sel.bird = ref.bird; }
+    paint(true);
+  }
+  canvas.addEventListener('pointerdown', function (e) {
+    drag = { x: e.clientX, y: e.clientY, moved: false };
+    try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (drag) {
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 6) { return; }
+      drag.moved = true; drag.x = e.clientX; drag.y = e.clientY;
+      goal.yaw -= dx * 0.006; goal.pitch = Math.max(0.16, Math.min(1.4, goal.pitch + dy * 0.004));
+      cam.yaw = goal.yaw; cam.pitch = goal.pitch;
+      canvas.classList.add('drag'); tip.hidden = true; idleAt = performance.now() + 6000; dirty = true;
+      return;
+    }
+    hover = e.pointerType === 'touch' ? null : hit(e.clientX, e.clientY);
+    canvas.classList.toggle('hit', !!hover); dirty = true;
+    if (hover) {
+      tip.textContent = describe(hover); tip.hidden = false;
+      tip.style.left = Math.max(8, Math.min(view.w - tip.offsetWidth - 8, e.clientX + 14)) + 'px'; tip.style.top = Math.max(8, e.clientY - 36) + 'px';
+    } else { tip.hidden = true; }
+  });
+  function release(e) {
+    if (drag && !drag.moved && e.type === 'pointerup') { var ref = hit(e.clientX, e.clientY); if (ref) { choose(ref); } }
+    drag = null; canvas.classList.remove('drag');
+  }
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('pointerleave', function () { hover = null; tip.hidden = true; dirty = true; });
+  document.addEventListener('keydown', function (e) {
+    if (!W.ready || e.altKey || e.ctrlKey || e.metaKey) { return; }
+    var k = e.key, scope = current().kind === 'scope';
+    if (k === 'ArrowRight') { step(1); } else if (k === 'ArrowLeft') { step(-1); }
+    else if (k === 'ArrowUp' && scope) { pickDay(sel.day + 1); } else if (k === 'ArrowDown' && scope) { pickDay(sel.day - 1); }
+    else if (k === 'Escape' || k === 'Home') { go('home'); }
+    else { return; }
+    e.preventDefault();
+  });
+  [].forEach.call(document.querySelectorAll('#tools button[data-z]'), function (b) {
+    b.addEventListener('click', function () { zoom = Math.max(0.45, Math.min(1.8, zoom * (b.getAttribute('data-z') === '1' ? 1.25 : 0.8))); go(sel.stop, true); });
+  });
+  window.addEventListener('resize', resize);
+  if (window.IntersectionObserver) { new IntersectionObserver(function (es) { seen = es[es.length - 1].isIntersecting; }).observe(canvas); }
+
+  // ---------------------------------------------------------------- start
+  readColors(); resize();
+  load().then(function (by) {
+    if (!by.brain && !by.memories && !by.tasks) { return fail('Nothing to show. This view is for the people who manage the brain.'); }
+    build(by); chrome();
+    boot.hidden = true; introAt = performance.now();
+    calm(CALM, false);
+    window.tomatio.store.list('prefs').catch(function () { return []; }).then(function (docs) {
+      (docs || []).forEach(function (doc) { if (doc.key === 'view' && doc.value && doc.value.calm === true) { calm(true, false); } });
+    });
+    go('home');
+    requestAnimationFrame(frame);
+    // The numbers are live: read again every minute while the page is on show.
+    setInterval(function () {
+      if (document.hidden || !seen) { return; }
+      load().then(function (fresh) { if (fresh.brain) { var here = sel.stop; build(fresh); chrome(); go(here, true); paint(true); } }).catch(function () {});
+    }, 60000);
+  }).catch(function () { fail('The palace could not read the brain. Use the classic view.'); });
+}());
+</script>
+</body>
+</html>

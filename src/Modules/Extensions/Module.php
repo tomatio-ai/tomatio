@@ -22,6 +22,8 @@ class Module implements ModuleInterface {
 		add_action( 'wp_abilities_api_init', [ ExtensionAbilities::class, 'register' ] );
 		SettingsTab::register();
 		Offer::register();
+		// Home views: an extension draws the home page, from the overview feed.
+		HomeViews::register();
 		// #994: bind requests expire on the Review queue's daily job, and Forget and the personal data tools reach them.
 		add_action( \AgentBrain\Modules\Review\Expiry::HOOK, [ BindRequests::class, 'expireDaily' ] );
 		add_filter( 'tomatio/forget_collect', [ BindRequests::class, 'forgetCollect' ], 10, 2 );

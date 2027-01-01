@@ -1,0 +1,35 @@
+{
+	"contract": 1,
+	"id": "tomatio.warehouse",
+	"name": "Memory warehouse",
+	"version": "0.1.0",
+	"publisher": {
+		"name": "TomaTío",
+		"url": "https://tomatio.ai"
+	},
+	"source": {},
+	"entry": "index.html",
+	"files": [
+		{
+			"path": "index.html",
+			"sha256": "93da5237542b004d08ff243e4462bf49229cf8001ab70acddc2fe7b92412bed0"
+		}
+	],
+	"capabilities": {
+		"sandbox": [
+			"allow-popups",
+			"allow-popups-to-escape-sandbox"
+		],
+		"connect_hosts": [],
+		"script_hosts": []
+	},
+	"store": {
+		"collections": {
+			"prefs": "personal"
+		}
+	},
+	"binding": {
+		"per": "brain",
+		"home": true
+	}
+}

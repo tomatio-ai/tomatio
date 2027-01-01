@@ -7,6 +7,7 @@ namespace AgentBrain\Modules\Admin;
 use AgentBrain\Modules\Artifacts\ArtifactIndex;
 use AgentBrain\Modules\Artifacts\Cpts;
 use AgentBrain\Modules\Artifacts\HtmlFiles;
+use AgentBrain\Modules\Extensions\HomeViews;
 use AgentBrain\Modules\Identity\Scopes;
 use AgentBrain\Modules\Sharing\MembersAddress;
 use AgentBrain\Modules\Sharing\ShareLinks;
@@ -36,7 +37,12 @@ use AgentBrain\Modules\Sharing\ShareLinks;
  * address only, never a token.
  *
  * People who manage the brain see it drawn first (HomeOverview), from the
- * same data on every load; everyone else sees the page as before.
+ * same data on every load; everyone else sees the page as before. When the
+ * brain has home views (pages of extensions that draw the brain their own
+ * way, Extensions\HomeViews), the first one is shown in its frame instead,
+ * with a switch between the views and the built-in cards. The switch is the
+ * person's own (kept in their browser); without JavaScript they get the
+ * cards.
  */
 final class HomeWorkspace {
 
@@ -44,39 +50,16 @@ final class HomeWorkspace {
 	public const META_OWNER = 'ab_home_owner';
 
 	/**
-	 * @return array{stats:array<int, array{label:string, count:int, url:string}>, user:string, greeting:string, review:int, overview_url:string, review_url:string, connect_url:string, project_url:string, mcp_url:string, roles_url:string, logout_url:string, pinned:array<int, array<string, mixed>>, groups:array<int, array{scope:string, items:array<int, array<string, mixed>>}>, overview:array<string, mixed>}
+	 * @return array{stats:array<int, array{label:string, count:int, url:string}>, user:string, greeting:string, review:int, overview_url:string, review_url:string, connect_url:string, project_url:string, mcp_url:string, roles_url:string, logout_url:string, pinned:array<int, array<string, mixed>>, groups:array<int, array{scope:string, items:array<int, array<string, mixed>>}>, overview:array<string, mixed>, home_views:array<int, array{id:int, title:string, url:string, sandbox:string}>}
 	 */
 	public static function view(int $userId): array {
 		// #606: pages made for the person on sight (their TíoDay) are made before the list is read.
 		\AgentBrain\Core\Hooks::action('home_view', $userId);
 
-		$user    = get_userdata($userId);
-		$items   = [];
-		$pinned  = [];
-		$scopes  = [];
-		$posts   = ArtifactIndex::readable($userId);
-		$public  = ShareLinks::publicUrlsFor(array_map(static fn (\WP_Post $post): int => (int) $post->ID, $posts));
+		$user             = get_userdata($userId);
+		[$pinned, $items] = self::listed($userId, $posts);
 
-		foreach ($posts as $post) {
-			$id   = (int) $post->ID;
-			$owner = (int) get_post_meta($id, self::META_OWNER, true);
-			// #606: someone else's own page (their TíoDay) stays off this
-			// home page, even for a curator who may open it.
-			if ($owner > 0 && $owner !== $userId) {
-				continue;
-			}
-			// #994: a page whose extension is turned off leaves the home page until it is on again.
-			if (\AgentBrain\Modules\Extensions\TurnedOff::pageOff($id)) {
-				continue;
-			}
-			$item = self::item($post, $public[$id] ?? '');
-			if ($owner === $userId) {
-				$pinned[] = $item;
-				continue;
-			}
-			$items[] = $item;
-		}
-
+		$scopes = [];
 		foreach ($items as $item) {
 			$scopes[$item['scope']][] = $item;
 		}
@@ -90,7 +73,8 @@ final class HomeWorkspace {
 		$greeting = $hour < 12 ? __('Good morning', 'tomatio') : ($hour < 18 ? __('Good afternoon', 'tomatio') : __('Good evening', 'tomatio'));
 		$badges   = Menu::badgeCounts();
 
-		$manage = user_can($userId, \AgentBrain\Modules\Identity\Capabilities::CAP_MANAGE);
+		$manage   = user_can($userId, \AgentBrain\Modules\Identity\Capabilities::CAP_MANAGE);
+		$overview = HomeViews::maySee($userId);
 		$agents = count(get_users(['role' => \AgentBrain\Modules\Identity\Capabilities::ROLE_AGENT, 'fields' => 'ID']));
 		$stats  = [
 			['label' => __('Memories', 'tomatio'), 'count' => OverviewData::memoryCountFor($userId), 'url' => $manage ? admin_url('admin.php?page=' . \AgentBrain\Modules\MemoriesAdmin\Page::SLUG) : ''],
@@ -114,8 +98,54 @@ final class HomeWorkspace {
 			'logout_url'   => wp_logout_url(home_url('/')),
 			'pinned'       => $pinned,
 			'groups'       => $groups,
-			'overview'     => $manage ? HomeOverview::view($userId, array_merge($pinned, $items)) : [],
+			'overview'     => $overview ? HomeOverview::view($userId, array_merge($pinned, $items)) : [],
+			'home_views'   => $overview ? HomeViews::among($posts) : [],
 		];
+	}
+
+	/**
+	 * The overview of the brain for $userId, as the home page draws it and
+	 * as a home view reads it; [] for someone who does not get it.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function overview(int $userId): array {
+		return HomeViews::maySee($userId) ? HomeOverview::view($userId, array_merge(...self::listed($userId))) : [];
+	}
+
+	/**
+	 * What the home page lists for the person: the pages pinned to them, and the rest.
+	 *
+	 * @param array<int, \WP_Post>|null $posts The artifacts they may read, when already at hand.
+	 * @return array{0:array<int, array<string, mixed>>, 1:array<int, array<string, mixed>>}
+	 */
+	private static function listed(int $userId, ?array &$posts = null): array {
+		$items  = [];
+		$pinned = [];
+		$posts  = ArtifactIndex::readable($userId);
+		$public = ShareLinks::publicUrlsFor(array_map(static fn (\WP_Post $post): int => (int) $post->ID, $posts));
+
+		foreach ($posts as $post) {
+			$id    = (int) $post->ID;
+			$owner = (int) get_post_meta($id, self::META_OWNER, true);
+			// #606: someone else's own page (their TíoDay) stays off this
+			// home page, even for a curator who may open it.
+			if ($owner > 0 && $owner !== $userId) {
+				continue;
+			}
+			// #994: a page whose extension is turned off leaves the home page until it is on again.
+			if (\AgentBrain\Modules\Extensions\TurnedOff::pageOff($id)) {
+				continue;
+			}
+			$item = self::item($post, $public[$id] ?? '');
+			if ($owner === $userId) {
+				$pinned[] = $item;
+				continue;
+			}
+			$items[] = $item;
+		}
+
+		return [$pinned, $items];
 	}
 
 	/**
@@ -203,6 +233,8 @@ final class HomeWorkspace {
 			/* translators: %s: site or brand name. */
 			. '<p class="lede">' . esc_html(sprintf(__('%s at a glance: what the brain remembers and knows, who works in it, and the pages and documents it shares.', 'tomatio'), (string) $brand['name'])) . '</p>';
 
+		$html .= self::homeViews((array) ($view['home_views'] ?? []));
+
 		$review = (int) $view['review'];
 		$html  .= '<div class="quick">'
 			. self::tile((string) $view['overview_url'], __('Open the brain', 'tomatio'), __('Memory, knowledge and agents', 'tomatio'))
@@ -259,6 +291,36 @@ final class HomeWorkspace {
 			. '</footer></div>' . self::copyScript() . '</body></html>';
 
 		return $html;
+	}
+
+	/**
+	 * The brain's home views: a switch between them and the built-in cards,
+	 * and the frame the chosen one is shown in. Hidden until the script
+	 * below has run, so without JavaScript the page is the cards.
+	 *
+	 * @param array<int, array{id:int, title:string, url:string, sandbox:string}> $views
+	 */
+	private static function homeViews(array $views): string {
+		if ($views === []) {
+			return '';
+		}
+
+		$html = '<div class="hv" id="ab-hv" hidden><div class="hv-bar" role="group" aria-label="' . esc_attr__('Home view', 'tomatio') . '">';
+		foreach ($views as $view) {
+			$html .= '<button type="button" data-hv="' . (int) $view['id'] . '" data-hv-url="' . esc_url($view['url'], ['https', 'http']) . '" data-hv-sandbox="' . esc_attr($view['sandbox']) . '">' . esc_html($view['title']) . '</button>';
+		}
+
+		return $html . '<button type="button" data-hv="classic">' . esc_html__('Classic', 'tomatio') . '</button>'
+			. '<a class="hv-full" href="#" hidden>' . esc_html__('Open full page', 'tomatio') . '</a></div><div class="hv-stage"></div></div>'
+			. '<script>(function(){var box=document.getElementById("ab-hv"),K="tomatio-home-view",stage=box.querySelector(".hv-stage"),full=box.querySelector(".hv-full"),'
+			. 'bs=[].slice.call(box.querySelectorAll("button[data-hv]")),pick="";try{pick=localStorage.getItem(K)||"";}catch(e){}'
+			. 'function show(id,keep){var b=bs.filter(function(x){return x.getAttribute("data-hv")===id;})[0]||bs[0],url=b.getAttribute("data-hv-url");'
+			. 'bs.forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false");});'
+			. 'document.documentElement.classList.toggle("hv-on",!!url);stage.textContent="";full.hidden=!url;'
+			. 'if(url){var f=document.createElement("iframe");f.setAttribute("sandbox",b.getAttribute("data-hv-sandbox"));f.setAttribute("referrerpolicy","no-referrer");'
+			. 'f.title=b.textContent;f.src=url+"?frame=1";stage.appendChild(f);full.href=url;}'
+			. 'if(keep){try{localStorage.setItem(K,b.getAttribute("data-hv"));}catch(e){}}}'
+			. 'bs.forEach(function(x){x.addEventListener("click",function(){show(x.getAttribute("data-hv"),true);});});box.hidden=false;show(pick,false);})();</script>';
 	}
 
 	/**
@@ -449,6 +511,15 @@ final class HomeWorkspace {
 			. '.empty{color:var(--muted)}'
 			. self::publicCss()
 			. HomeOverview::css()
+			. '.hv{margin:0 0 14px}.hv-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}'
+			. '.hv-bar button{min-height:32px;padding:5px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--muted);font:inherit;font-size:13px;cursor:pointer}'
+			. '.hv-bar button:hover{color:var(--fg)}.hv-bar button[aria-pressed="true"]{border-color:var(--accent-ink);color:var(--accent-ink);font-weight:600}'
+			. '.hv-bar button:focus-visible,.hv-full:focus-visible{outline:2px solid var(--accent);outline-offset:2px}'
+			. '.hv-full{margin-left:auto;font-size:13px;color:var(--muted)}'
+			. '.hv-on .hv-stage{width:min(1280px,calc(100vw - 32px));margin-left:50%;transform:translateX(-50%)}'
+			. '.hv-stage iframe{display:block;width:100%;height:clamp(480px,calc(100vh - 300px),900px);border:0;border-radius:14px;background:#05070c}'
+			. '.hv-on .ov{display:none}'
+			. '@media (max-width:640px){.hv-stage iframe{height:clamp(480px,calc(100vh - 120px),720px)}}'
 			. '.mcp{margin:12px 0 8px;padding:14px 16px;background:var(--surface);border:1px solid var(--line);border-radius:10px}'
 			. '.mcp-h{margin:0;font-weight:600}.mcp-p{margin:2px 0 8px;font-size:13px;color:var(--muted)}'
 			. '.addr{display:flex;align-items:center;gap:8px;margin-bottom:6px}'

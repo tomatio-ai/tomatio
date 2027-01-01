@@ -27,6 +27,10 @@ use AgentBrain\Modules\Memory\MemoryRepository;
  *
  * A part that fails or has nothing to show is left out: the home page must
  * open whatever state the brain is in.
+ *
+ * The same numbers are the `overview` feed of a home view, a page from an
+ * extension that draws the brain its own way (Extensions\HomeViews); docs()
+ * is that feed's contract.
  */
 final class HomeOverview {
 
@@ -41,7 +45,7 @@ final class HomeOverview {
 
 	/**
 	 * @param array<int, array<string, mixed>> $items The artifacts HomeWorkspace lists for this person.
-	 * @return array{memories?:array<string, mixed>, scopes?:array<int, array{name:string, documents:int, memories:int}>, tioday?:array<string, mixed>, backlog?:array<string, mixed>, stages?:array<string, int>}
+	 * @return array{memories?:array<string, mixed>, scopes?:array<int, array{name:string, documents:int, memories:int, days:array<int, int>}>, tioday?:array<string, mixed>, backlog?:array<string, mixed>, stages?:array<string, int>}
 	 */
 	public static function view(int $userId, array $items, ?int $now = null): array {
 		$now = $now ?? time();
@@ -77,7 +81,7 @@ final class HomeOverview {
 	 * scope over the same days, without the copies the brain makes of page
 	 * items (StoreMemory), which would count a TíoDay entry as a memory.
 	 *
-	 * @return array{days:array<string, int>, total:int, by_scope:array<int, int>}
+	 * @return array{days:array<string, int>, total:int, by_scope:array<int, array<string, int>>}
 	 */
 	private static function memories(int $userId, int $now): array {
 		$scopeIds = array_values(array_filter(array_map('intval', (new Scopes())->readScopeIds($userId)), static fn (int $id): bool => $id > 0));
@@ -105,7 +109,8 @@ final class HomeOverview {
 			$days[$day] += $count;
 			$scopeId    = (int) ($row['scope_id'] ?? 0);
 			if ($scopeIds !== [] && $scopeId > 0) {
-				$byScope[$scopeId] = ($byScope[$scopeId] ?? 0) + $count;
+				$byScope[$scopeId]     ??= array_fill_keys(array_keys($days), 0);
+				$byScope[$scopeId][$day] = $count;
 			}
 		}
 
@@ -114,25 +119,26 @@ final class HomeOverview {
 
 	/**
 	 * @param array<int, array<string, mixed>> $items
-	 * @param array<int, int>                  $memories New memories by scope id.
-	 * @return array<int, array{name:string, documents:int, memories:int}>
+	 * @param array<int, array<string, int>> $memories New memories per day, by scope id.
+	 * @return array<int, array{name:string, documents:int, memories:int, days:array<int, int>}>
 	 */
 	private static function scopes(array $items, array $memories): array {
 		$rows = [];
 		foreach ($items as $item) {
 			$id          = (int) ($item['scope_id'] ?? 0);
-			$rows[$id] ??= ['name' => (string) $item['scope'], 'documents' => 0, 'memories' => 0];
+			$rows[$id] ??= ['name' => (string) $item['scope'], 'documents' => 0, 'memories' => 0, 'days' => []];
 			++$rows[$id]['documents'];
 		}
-		foreach ($memories as $id => $count) {
+		foreach ($memories as $id => $days) {
 			if (! isset($rows[$id])) {
 				$term = get_term($id, Scopes::TAXONOMY);
 				if (! $term instanceof \WP_Term) {
 					continue;
 				}
-				$rows[$id] = ['name' => html_entity_decode($term->name, ENT_QUOTES, 'UTF-8'), 'documents' => 0, 'memories' => 0];
+				$rows[$id] = ['name' => html_entity_decode($term->name, ENT_QUOTES, 'UTF-8'), 'documents' => 0, 'memories' => 0, 'days' => []];
 			}
-			$rows[$id]['memories'] = $count;
+			$rows[$id]['memories'] = array_sum($days);
+			$rows[$id]['days']     = array_values($days);
 		}
 		usort($rows, static fn (array $a, array $b): int => [$b['memories'], $b['documents'], $a['name']] <=> [$a['memories'], $a['documents'], $b['name']]);
 
@@ -227,6 +233,49 @@ final class HomeOverview {
 	}
 
 	/**
+	 * The `overview` feed: self::view() as the documents a home view reads
+	 * with tomatio.store.list('overview'). One document per part, and only
+	 * the parts there are:
+	 *
+	 *  - brain:     {name, today (YYYY-MM-DD, UTC), days (how many days the counts cover)}
+	 *  - memories:  {total, days: [{date, count}] oldest first}
+	 *  - scopes:    {list: [{name, memories, documents, days: [count per day, oldest first, or empty]}]}
+	 *  - tasks:     {open, human, go, ai, unsaid, url, flight: [{title, quiet (whole days)}]}, the viewer's own
+	 *  - backlog:   {inbox, now, next, later, next_release, url, plan: [{version, title, items}]}
+	 *  - documents: {outline, drafting, revising, ready, assembled}
+	 *
+	 * Fields are only ever added; a page ignores what it does not know.
+	 *
+	 * @param array<string, mixed> $view self::view()
+	 * @return list<array{key:string, value:array<string, mixed>}>
+	 */
+	public static function docs(array $view, string $brain, ?int $now = null): array {
+		$docs = [['key' => 'brain', 'value' => ['name' => $brain, 'today' => gmdate('Y-m-d', $now ?? time()), 'days' => self::DAYS]]];
+		if (isset($view['memories'])) {
+			$days = [];
+			foreach ($view['memories']['days'] as $date => $count) {
+				$days[] = ['date' => (string) $date, 'count' => (int) $count];
+			}
+			$docs[] = ['key' => 'memories', 'value' => ['total' => (int) $view['memories']['total'], 'days' => $days]];
+		}
+		if (isset($view['scopes'])) {
+			$docs[] = ['key' => 'scopes', 'value' => ['list' => array_values($view['scopes'])]];
+		}
+		if (isset($view['tioday'])) {
+			$who    = $view['tioday']['who'];
+			$docs[] = ['key' => 'tasks', 'value' => ['open' => (int) $view['tioday']['open'], 'human' => $who['human'], 'go' => $who['go'], 'ai' => $who['ai'], 'unsaid' => $who[''], 'url' => (string) $view['tioday']['url'], 'flight' => $view['tioday']['flight']]];
+		}
+		if (isset($view['backlog'])) {
+			$docs[] = ['key' => 'backlog', 'value' => $view['backlog']['bands'] + ['next_release' => (string) $view['backlog']['next'], 'url' => (string) $view['backlog']['url'], 'plan' => $view['backlog']['plan']]];
+		}
+		if (isset($view['stages'])) {
+			$docs[] = ['key' => 'documents', 'value' => $view['stages']];
+		}
+
+		return $docs;
+	}
+
+	/**
 	 * @param array<string, mixed> $view self::view()
 	 */
 	public static function render(array $view): string {
@@ -287,7 +336,7 @@ final class HomeOverview {
 	}
 
 	/**
-	 * @param array<int, array{name:string, documents:int, memories:int}> $scopes
+	 * @param array<int, array{name:string, documents:int, memories:int, days:array<int, int>}> $scopes
 	 */
 	private static function scopesCard(array $scopes, bool $withMemories): string {
 		$maxDocs = max(1, ...array_column($scopes, 'documents'));
