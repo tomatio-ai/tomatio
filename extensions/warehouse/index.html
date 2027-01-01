@@ -235,9 +235,9 @@
   }
 
   // ------------------------------------------------------------ the scene
-  // Night: light added on black. Day: ink laid on paper, overlaps darken.
+  // Night: light added on black. Day: ink laid on paper; overlaps settle on the ink's own colour, never black.
   var NIGHT = { day: false, blend: 'lighter', bg: ['#0d1626', '#070b13', '#04060a'], steel: [150, 185, 215], hi: [255, 255, 255], ink: [230, 238, 245], plate: [5, 8, 13], alert: [240, 138, 154], gain: 1 };
-  var DAY = { day: true, blend: 'multiply', bg: ['#ffffff', '#eef2f7', '#dfe6ef'], steel: [70, 95, 125], hi: [10, 20, 32], ink: [22, 32, 43], plate: [255, 255, 255], alert: [180, 54, 74], gain: 1.7 };
+  var DAY = { day: true, blend: 'source-over', bg: ['#ffffff', '#eef2f7', '#dfe6ef'], steel: [70, 95, 125], hi: [10, 20, 32], ink: [22, 32, 43], plate: [255, 255, 255], alert: [180, 54, 74], gain: 1.7 };
   var T = NIGHT, accent = [74, 222, 128], alert = NIGHT.alert, steel = NIGHT.steel;
   var light = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
   function readColors() {
