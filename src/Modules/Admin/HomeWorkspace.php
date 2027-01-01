@@ -34,6 +34,9 @@ use AgentBrain\Modules\Sharing\ShareLinks;
  * the brain's MCP address (and the role-switching address when that is on)
  * with a copy button, to connect a new client without hunting for it. An
  * address only, never a token.
+ *
+ * People who manage the brain see it drawn first (HomeOverview), from the
+ * same data on every load; everyone else sees the page as before.
  */
 final class HomeWorkspace {
 
@@ -41,7 +44,7 @@ final class HomeWorkspace {
 	public const META_OWNER = 'ab_home_owner';
 
 	/**
-	 * @return array{stats:array<int, array{label:string, count:int, url:string}>, user:string, greeting:string, review:int, overview_url:string, review_url:string, connect_url:string, project_url:string, mcp_url:string, roles_url:string, logout_url:string, pinned:array<int, array<string, mixed>>, groups:array<int, array{scope:string, items:array<int, array<string, mixed>>}>}
+	 * @return array{stats:array<int, array{label:string, count:int, url:string}>, user:string, greeting:string, review:int, overview_url:string, review_url:string, connect_url:string, project_url:string, mcp_url:string, roles_url:string, logout_url:string, pinned:array<int, array<string, mixed>>, groups:array<int, array{scope:string, items:array<int, array<string, mixed>>}>, overview:array<string, mixed>}
 	 */
 	public static function view(int $userId): array {
 		// #606: pages made for the person on sight (their TíoDay) are made before the list is read.
@@ -111,6 +114,7 @@ final class HomeWorkspace {
 			'logout_url'   => wp_logout_url(home_url('/')),
 			'pinned'       => $pinned,
 			'groups'       => $groups,
+			'overview'     => $manage ? HomeOverview::view($userId, array_merge($pinned, $items)) : [],
 		];
 	}
 
@@ -143,7 +147,7 @@ final class HomeWorkspace {
 	}
 
 	/**
-	 * @return array{id:int, title:string, url:string, kind:string, lead:string, scope:string, updated:string, public_url:string}
+	 * @return array{id:int, title:string, url:string, kind:string, lead:string, scope_id:int, stage:string, scope:string, updated:string, public_url:string}
 	 */
 	private static function item(\WP_Post $post, string $publicUrl = ''): array {
 		$id      = (int) $post->ID;
@@ -163,6 +167,9 @@ final class HomeWorkspace {
 			'url'     => $url,
 			'kind'    => $isHtml ? __('Page', 'tomatio') : __('Document', 'tomatio'),
 			'lead'    => $lead instanceof \WP_User ? self::shortName((string) $lead->display_name) : '',
+			'scope_id' => $scopeId,
+			// An HTML page has no stages.
+			'stage'   => $isHtml ? '' : \AgentBrain\Modules\Artifacts\Stages::artifactStage($id),
 			'scope'   => $term instanceof \WP_Term ? html_entity_decode($term->name, ENT_QUOTES, 'UTF-8') : __('Other', 'tomatio'),
 			'updated' => $updated,
 			// #645: the newest live public share link, '' when there is none.
@@ -205,7 +212,11 @@ final class HomeWorkspace {
 			. ((string) ($view['project_url'] ?? '') !== '' ? self::tile((string) $view['project_url'], __('Make your first project', 'tomatio'), __('Group the work so your AIs ask which project it is', 'tomatio')) : '')
 			. '</div>';
 
-		$html .= self::connection($view);
+		$overview = HomeOverview::render((array) ($view['overview'] ?? []));
+		// With the picture of the brain on top, the address to connect with moves below it.
+		if ($overview === '') {
+			$html .= self::connection($view);
+		}
 
 		$html .= '<div class="stats">';
 		foreach ($view['stats'] as $stat) {
@@ -215,6 +226,10 @@ final class HomeWorkspace {
 				: '<div class="stat">' . $cell . '</div>';
 		}
 		$html .= '</div>';
+
+		if ($overview !== '') {
+			$html .= $overview . self::connection($view);
+		}
 
 		if ($view['pinned'] !== []) {
 			$html .= '<h2>' . esc_html__('Yours', 'tomatio') . '</h2><ul class="list">';
@@ -377,9 +392,9 @@ final class HomeWorkspace {
 			':root{color-scheme:light dark;--bg:var(--tomatio-ground);--surface:var(--tomatio-elevated);--fg:var(--tomatio-ink);'
 			. '--muted:var(--tomatio-ink-soft);--line:var(--tomatio-rule)}'
 			. 'body{font-family:var(--tomatio-font-body)}'
-			. '.brand,h1,h2,.tile b,.mcp-h{font-family:var(--tomatio-font-display);text-transform:var(--tomatio-heading-case)}'
+			. '.brand,h1,h2,.card h3,.tile b,.mcp-h{font-family:var(--tomatio-font-display);text-transform:var(--tomatio-heading-case)}'
 			. '.brand img{border-radius:var(--tomatio-radius)}'
-			. '.quick,.stats,.mcp,.copy,.addr code,ul.list a{border-radius:var(--tomatio-radius)}'
+			. '.quick,.stats,.mcp,.card,.copy,.addr code,ul.list a{border-radius:var(--tomatio-radius)}'
 			. '.me,.m,.addr code,h2 .count{font-family:var(--tomatio-font-mono)}'
 		) . DesignSystem::designHead();
 	}
@@ -433,6 +448,7 @@ final class HomeWorkspace {
 			. '.m{flex:none;font:500 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
 			. '.empty{color:var(--muted)}'
 			. self::publicCss()
+			. HomeOverview::css()
 			. '.mcp{margin:12px 0 8px;padding:14px 16px;background:var(--surface);border:1px solid var(--line);border-radius:10px}'
 			. '.mcp-h{margin:0;font-weight:600}.mcp-p{margin:2px 0 8px;font-size:13px;color:var(--muted)}'
 			. '.addr{display:flex;align-items:center;gap:8px;margin-bottom:6px}'

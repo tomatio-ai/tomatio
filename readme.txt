@@ -119,6 +119,7 @@ Only the display name. TomaTío is the same plugin; its option prefixes and data
 == Changelog ==
 
 = Unreleased =
+* The home page shows people who manage the brain a picture of it: memories saved per day, what each scope holds, who can do their open tasks, the backlog with its coming releases, and documents by stage.
 
 = 1.12.1 =
 * Approve or deny what your coding tool asks for from your TíoDay, also from your phone.
